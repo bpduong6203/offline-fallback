@@ -1,4 +1,5 @@
 node_modules/
+/.mebi-bank-admin.key
 dist/
 .npm-cache/
 .reference-monopoly/

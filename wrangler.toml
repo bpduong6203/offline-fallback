@@ -12,6 +12,7 @@ routes = [
 
 [vars]
 MEBI_BANK_ENABLED = "1"
+MEBI_BANK_ADMINS = '[{"name":"Quan","hash":"68a88acf704e3e4de30b2fbf0ea7f9b7c3ac26ec4e440f9d457dbeb2d71b863b","permissions":["view","policy","fund","waive"]}]'
 
 # Bi-a và Caro (chuyển tin nhắn giữa 2 người)
 [[durable_objects.bindings]]

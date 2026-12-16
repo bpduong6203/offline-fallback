@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {localMerit} from './local-merit.mjs';
 import {bankApi} from '../src/bank-api.js';
 import {handleTeaRequest} from '../src/tea-api.js';
@@ -9,7 +10,9 @@ import {XiDachService} from '../xi-dach/service.js';
 import {buildXiDach} from './build-xidach.mjs';
 export function localXiDach(){
   const merit=localMerit(),wallet=meritWallet(merit);
-  Object.assign(merit,{MEBI_BANK_ENABLED:'1',localBank:true,MEBI_BANK_ADMINS:process.env.MEBI_BANK_ADMINS});
+  const admins=process.env.MEBI_BANK_ADMINS??readFileSync(new URL('../wrangler.toml',import.meta.url),'utf8')
+    .match(/^MEBI_BANK_ADMINS\s*=\s*'([^']+)'/m)?.[1];
+  Object.assign(merit,{MEBI_BANK_ENABLED:'1',localBank:true,MEBI_BANK_ADMINS:admins});
   const rooms=new Map(),wss=new WebSocketServer({noServer:true,maxPayload:2048});
   let matchIndex=0,matchQueue=Promise.resolve();
   const timer=setInterval(()=>{for(const service of rooms.values())service.tick().catch(console.error);},100);
