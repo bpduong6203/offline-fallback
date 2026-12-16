@@ -1,3 +1,4 @@
+import {createTeaRequest} from './api.js';
 import {RECIPES,INGREDIENTS,UPGRADES,DECOR,DAYS,PEOPLE,MINI} from './data.js';
 import {capacity,costOf,isServiceActionBlocked,INGREDIENTS_PER_MERIT} from './engine.js';
 import {cupSvg,drawShop} from './art.js';
@@ -10,7 +11,17 @@ function toast(message){$('toast').textContent=message;$('toast').classList.add(
 function tone(freq=500,duration=.12){if(muted)return;try{audio||=new AudioContext();if(audio.state==='suspended')audio.resume();const oscillator=audio.createOscillator(),gain=audio.createGain();oscillator.type='sine';oscillator.frequency.value=freq;gain.gain.setValueAtTime(volume*.25,audio.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);oscillator.connect(gain);gain.connect(audio.destination);oscillator.start();oscillator.stop(audio.currentTime+duration);}catch{}}
 function soundSettings(){localStorage.setItem('tea-settings',JSON.stringify({muted,volume,reduce}));clearInterval(bgm);if(!muted){tone(523,.6);let n=0;bgm=setInterval(()=>tone([261,329,392,329,293,349,440,349][n++%8],1.3),2000);}}
 document.addEventListener('pointerdown',()=>{if(!muted&&!bgm)soundSettings();},{once:true});
-async function load(){const r=await fetch('/api/tea-shop',{credentials:'same-origin'});const data=await r.json();if(!r.ok)throw Error(data.error||'Không tải được game.');state=data.state;balance=data.balance;render();return data;}
+const requestTea=createTeaRequest(()=>{
+ const message='Vui l?ng ??ng nh?p l?i. ?ang tr? v? s?nh?';
+ $('saveStatus').textContent=message;
+ toast(message);
+ setTimeout(()=>window.location.replace('/'),1200);
+});
+async function load(){
+ const response=await requestTea();
+ if(!response)return null;
+ const {ok,data}=response;
+ if(!ok)throw Error(data.error||'Không tải được game.');state=data.state;balance=data.balance;render();return data;}
 async function send(action,props={}){
  if(!state)return false;
  if(busy){if(action==='tick')return false;await pendingRequest;return send(action,props);}
@@ -20,8 +31,11 @@ async function send(action,props={}){
  for(const [b]of locked)b.disabled=true;
  if(action!=='tick')$('saveStatus').textContent='Đang lưu…';
  const body=JSON.stringify({action,...props,revision:state.revision,requestId:crypto.randomUUID()});
- try{let r,data;for(let attempt=0;attempt<3;attempt++){try{r=await fetch('/api/tea-shop',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body});data=await r.json();break;}catch(error){if(attempt===2)throw error;}}
-  if(!r.ok){if(data.state){state=data.state;balance=data.balance;render();}throw Error(data.error||'Không lưu được thao tác.');}
+ try{
+  const response=await requestTea(body);
+  if(!response)return false;
+  const {ok,data}=response;
+  if(!ok){if(data.state){state=data.state;balance=data.balance;render();}throw Error(data.error||'Không lưu được thao tác.');}
   state=data.state;balance=data.balance;if(data.archive)lastArchive=data.archive;if(action!=='tick'&&state.message)toast(state.message);if(action==='serve')tone(784,.4);else if(action==='step')tone(300+state.drink?.step*50,.1);render();return true;
  }catch(error){toast(error.message);$('saveStatus').textContent='Chưa xác nhận lưu · Đang tải lại';try{await load();}catch{}return false;}finally{for(const [b,disabled]of locked)if(b.isConnected)b.disabled=disabled;busy=false;release();}
 }
@@ -114,7 +128,8 @@ $('scene').onclick=e=>{if(!state)return;if(isServiceActionBlocked(state,{action:
 let frame=0;function animate(){if(state&&!document.hidden&&++frame%3===0)drawShop($('scene'),state,state.drink?.order,reduce);requestAnimationFrame(animate);}requestAnimationFrame(animate);
 setInterval(()=>{if(state&&!busy&&!document.hidden&&state.open&&!state.paused&&!state.mini&&!$('modal').open)send('tick');},2000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy)load().catch(error=>toast(error.message));});
-load().then(async()=>{
+load().then(async data=>{
+ if(!data)return;
  if(state.mini){await send('miniEnd',{cancel:true});toast('Đã trở về quán. Hoạt động dở dang không nhận thưởng.');return;}
  let seen=false;try{seen=localStorage.getItem('mebi-tea-guide-seen-v1')==='1';}catch{}
  if(!seen&&state.tutorial===0&&!state.open)await showHelp();
