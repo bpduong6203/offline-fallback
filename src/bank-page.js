@@ -23,6 +23,8 @@ small,.hint,time{font-size:13px;opacity:.84}strong{font-variant-numeric:tabular-
 .cash button{color:#244783}.debt button{background:#933e21;color:white}
 label{display:block;margin:12px 0}input:not([type=checkbox]),textarea{display:block;width:100%;margin-top:5px}
 #name{margin-bottom:12px}
+details > button[data-act^="owner:"]{margin-top:12px}
+#ledger{margin-top:20px;scroll-margin-top:16px}
 input[type=range]{accent-color:#244ba5;padding:2px}
 #message{position:sticky;bottom:12px;border-radius:14px;background:#233a63;color:white;padding:12px 18px;margin-top:14px;z-index:3}#message:empty{display:none}
 dialog{width:min(500px,94vw);max-height:90dvh}dialog::backdrop{background:#14284b80}
