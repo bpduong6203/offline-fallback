@@ -8,7 +8,7 @@ export function meritWallet(env){
       method:body?'POST':'GET',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
     }));}catch{throw new Error('Không lưu được công đức. Hệ thống sẽ thử lại.');}
     if(!response.ok){const error=new Error(response.status===409?'Không đủ công đức.':'Không lưu được công đức. Hệ thống sẽ thử lại.');error.insufficient=response.status===409;throw error;}
-    return (await response.json()).balance;
+    const data=await response.json();return data.wagerable??data.balance;
   }
   return {get:id=>request(id),change:(id,delta,key)=>request(id,{delta,transactionId:key,requireFunds:true})};
 }

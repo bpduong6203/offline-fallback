@@ -29,7 +29,14 @@ export class XiDachService {
   async commit(before){
     if(!this.wallet){await this.save(this.engine.state);return;}
     const s=this.engine.state,operations=[];
-    for(const p of s.players){const previous=before.players.find(old=>old.id===p.id);if(previous&&p.balance!==previous.balance)operations.push({id:p.meritId,delta:p.balance-previous.balance,key:'xidach:'+crypto.randomUUID()});}
+    for(const p of s.players){
+      const previous=before.players.find(old=>old.id===p.id);
+      if(!previous||p.balance===previous.balance)continue;
+      const delta=p.balance-previous.balance;
+      const kind=delta<0?'bet':before.phase==='SETTLEMENT'&&delta>previous.bet?'win':'refund';
+      const key=['xidach',kind,p.id,previous.bet,crypto.randomUUID()].join(':');
+      operations.push({id:p.meritId,delta,key});
+    }
     if(operations.length)s.pendingMerit={before,operations};
     try{await this.save(s);}catch(error){this.engine.state=before;throw error;}
     await this.recover();

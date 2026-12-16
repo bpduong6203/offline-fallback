@@ -1,3 +1,4 @@
+import {gameChange} from './bank-store.js';
 import {requireGameLogin} from './auth.js';
 import {getMeritIdentity} from './mebi-merit-api.js';
 
@@ -58,7 +59,8 @@ export function dailyWallet(profile,{account,row,credit},now=Date.now()){
    if(amount)sql.exec('INSERT INTO merit_transactions(transaction_id,delta) VALUES (?,?)',key+':'+type,amount);
   }
   sql.exec('INSERT INTO daily_receipts VALUES (?,?,?,?,?,?,?)',account,row.date,row.cycle,row.day,balanceBefore,balanceAfter,new Date(now).toISOString());
-  return json({success:true,claimed:true,balanceBefore,balanceAfter});
+  gameChange(profile,row.amount+row.bonus,'DAILY',row.amount+row.bonus,row.bonus?row.cycle:null);
+  return json({success:true,claimed:true,balanceBefore,balanceAfter:profile.balanceData().balance});
  });
 }
 
@@ -78,6 +80,10 @@ export async function handleDaily(request,env){
   const result=await send(calendarId,'calendar',{action,wallet:id});
   if(!result.ok)return result;
   const {rows,stats,...time}=await result.json(),today=rows.at(-1);
+  if(action==='check-in' && today.bonus && !cookie && env.MEBI_BANK_ENABLED==='1'){
+   const week=await send(env.MERIT.idFromName(id),'daily-week',{cycle:today.cycle});
+   if(!week.ok)return week;
+  }
   if(action==='check-in' && request.headers.has('X-Daily-Background'))return json({...time,currentCycleDay:today.day});
   const wallet=(row,credit=false)=>send(env.MERIT.idFromName(row.wallet),'daily-wallet',{account,row,credit});
   async function hasReceipt(row){

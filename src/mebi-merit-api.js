@@ -1,7 +1,7 @@
 export const MERIT_CLIENT_SCRIPT = `(() => {
   let balance = 0;
-  let debt = 0;
-  const update = (data) => { balance = data.balance; debt = data.debt || 0; };
+  let debt = 0, wagerable = 0;
+  const update = (data) => { balance = data.balance; wagerable=data.wagerable??balance; debt = data.debt || 0; };
   const notify = () => window.dispatchEvent(new CustomEvent('mebi-merit-change', { detail: balance }));
   const sendChange = async (delta, legacyImport = false) => {
     const response = await fetch('/api/merit', {
@@ -117,7 +117,7 @@ export const MERIT_CLIENT_SCRIPT = `(() => {
     queue = operation.catch(() => {});
     return operation;
   };
-  window.MebiMerit = Object.freeze({ get: () => balance, getDebt: () => debt, getNet: () => balance-debt, ready, change, reward, borrow, repay, fortune, fortuneTable, claim });
+  window.MebiMerit = Object.freeze({ get: () => balance, getWagerable:()=>wagerable, getDebt: () => debt, getNet: () => balance-debt, ready, change, reward, borrow, repay, fortune, fortuneTable, claim });
 })();`;
 
 const MERIT_COOKIE = 'mebi_merit_id';

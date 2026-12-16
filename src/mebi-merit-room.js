@@ -1,3 +1,4 @@
+import {hub,tickBank,checkWeek,routeProfile,gameChange,restricted,failure} from './bank-store.js';
 import {calendar,dailyWallet} from './daily-login.js';
 // ===== Gieo quẻ cầu may: toàn bộ bảng tỉ lệ nằm ở đây, server là nơi duy nhất quyết định kết quả =====
 const FORTUNE_STAKE = 5;
@@ -36,7 +37,9 @@ function rollPercent() { // đồng đều 1..100, loại bỏ lệch modulo
 
 import {teaProfile} from '../tea-shop/profile.js';
 export class MebiMeritProfile {
-  constructor(ctx) {
+  constructor(ctx,env) {
+    this.env=env;
+    if(env?.MERIT)ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS bank_route(id INTEGER PRIMARY KEY,state TEXT)');
     this.ctx = ctx;
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS merit_balance (
@@ -66,11 +69,25 @@ export class MebiMeritProfile {
     `);
   }
 
+  async alarm(){return tickBank(this.ctx.storage);}
   async fetch(request) {
+    try{
+      if(new URL(request.url).pathname==='/hub')return await hub(this,request,MebiMeritProfile);
+      return await routeProfile(this,request,()=>this.localFetch(request));
+    }catch(error){
+      if(!this.env?.MERIT)throw error;
+      return failure(error);
+    }
+  }
+  async localFetch(request) {
     const url = new URL(request.url);
     if(url.pathname==='/calendar'){
       const {action,wallet}=await request.json();
       return calendar(this.ctx.storage,action,wallet);
+    }
+    if(url.pathname==='/daily-week'){
+      checkWeek(this,(await request.json()).cycle);
+      return Response.json({ok:true});
     }
     if(url.pathname==='/daily-wallet')return dailyWallet(this,await request.json());
     if (url.pathname === '/tea') return teaProfile(this,request);
@@ -88,9 +105,10 @@ export class MebiMeritProfile {
         if (retryAfterMs > 0) return Response.json({ ...this.balanceData(), rewarded: false, amount: 0, retryAfterMs }, { headers: { 'Cache-Control': 'no-store' } });
         this.ctx.storage.sql.exec('INSERT INTO merit_reward_cooldowns (action, awarded_at) VALUES (?, ?) ON CONFLICT(action) DO UPDATE SET awarded_at = excluded.awarded_at', body.action, now);
         const debt = this.ctx.storage.sql.exec('SELECT debt FROM merit_debt WHERE id = 1').toArray()[0].debt;
-        const repaid = Math.min(reward.amount, debt);
+        const repaid = this.bank?0:Math.min(reward.amount, debt);
         this.ctx.storage.sql.exec('UPDATE merit_debt SET debt = debt - ? WHERE id = 1', repaid);
         this.ctx.storage.sql.exec('UPDATE merit_balance SET balance = balance + ?, legacy_imported = 1 WHERE id = 1', reward.amount - repaid);
+        gameChange(this,reward.amount,'TEMPLE',reward.amount);
         return Response.json({ ...this.balanceData(), rewarded: true, amount: reward.amount, retryAfterMs: 0 }, { headers: { 'Cache-Control': 'no-store' } });
       });
     }
@@ -112,6 +130,7 @@ export class MebiMeritProfile {
 
     let body;
     try { body = await request.json(); } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }); }
+    if((this.bank||this.env?.MEBI_BANK_ENABLED==='1')&&['borrow','repay'].includes(body?.action))return Response.json({error:'Vui lòng sử dụng Mebi Bank.'},{status:409});
     if(body?.action==='borrow')return this.borrow(body.requestId);
     if(body?.action==='repay')return this.repay(body.requestId,body.principal);
     const delta = Number(body?.delta);
@@ -130,20 +149,28 @@ export class MebiMeritProfile {
         const receipt=this.ctx.storage.sql.exec('SELECT delta FROM merit_transactions WHERE transaction_id = ?',body.transactionId).toArray()[0];
         if(receipt)return receipt.delta===delta?this.readBalance():Response.json({error:'Transaction conflict'},{status:400});
         const row=this.ctx.storage.sql.exec('SELECT balance FROM merit_balance WHERE id = 1').toArray()[0];
-        if(delta<0&&row.balance < -delta)return Response.json({error:'Insufficient merit'},{status:409});
+        if(delta<0&&row.balance-restricted(this) < -delta)return Response.json({error:'Insufficient merit'},{status:409});
         this.ctx.storage.sql.exec('UPDATE merit_balance SET balance = balance + ?, legacy_imported = 1 WHERE id = 1',delta);
         this.ctx.storage.sql.exec('INSERT INTO merit_transactions (transaction_id, delta) VALUES (?, ?)',body.transactionId,delta);
+        const win=body.transactionId.startsWith('xidach:win:');
+        const refund=body.transactionId.startsWith('xidach:refund:');
+        gameChange(this,delta,delta<0?'BET':win?'GAME':refund?'REFUND':'UNVERIFIED',win?Math.floor(delta/2):0,false,body.transactionId);
         return this.readBalance();
       });
     }
 
+    return this.ctx.storage.transactionSync(()=>{
+    const before=this.balanceData().balance;
     if (body.legacyImport === true) {
       if (delta < 0) return Response.json({ error: 'Invalid legacy balance' }, { status: 400 });
       this.ctx.storage.sql.exec('UPDATE merit_balance SET balance = balance + ?, legacy_imported = 1 WHERE id = 1 AND legacy_imported = 0', delta);
     } else {
       this.ctx.storage.sql.exec('UPDATE merit_balance SET balance = MAX(0, balance + ?), legacy_imported = 1 WHERE id = 1',delta);
     }
+    const change=this.balanceData().balance-before;
+    if(change)gameChange(this,change,change>0?'IMPORT':'SPEND');
     return this.readBalance();
+    });
   }
 
   fortuneResult(roll) {
@@ -162,9 +189,10 @@ export class MebiMeritProfile {
       const retryAfterMs = previous ? FORTUNE_COOLDOWN_MS - (now - previous.awarded_at) : 0;
       if (retryAfterMs > 0) return Response.json({ error: 'Gieo chậm lại một chút.', retryAfterMs }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
       const row = sql.exec('SELECT balance FROM merit_balance WHERE id = 1').toArray()[0];
-      if ((row?.balance || 0) < FORTUNE_STAKE) return Response.json({ error: 'Cần ít nhất ' + FORTUNE_STAKE + ' công đức để gieo quẻ.' }, { status: 409 });
+      if ((row?.balance || 0)-restricted(this) < FORTUNE_STAKE) return Response.json({ error: 'Cần ít nhất ' + FORTUNE_STAKE + ' công đức để gieo quẻ.' }, { status: 409 });
       const roll = rollPercent(), result = this.fortuneResult(roll);
       sql.exec('UPDATE merit_balance SET balance = balance + ?, legacy_imported = 1 WHERE id = 1', result.net);
+      gameChange(this,result.net,'FORTUNE',Math.max(0,result.net));
       sql.exec('INSERT INTO merit_fortune (request_id, roll, created_at) VALUES (?, ?, ?)', requestId, roll, now);
       sql.exec('DELETE FROM merit_fortune WHERE created_at < ?', now - 86400000);
       sql.exec("INSERT INTO merit_reward_cooldowns (action, awarded_at) VALUES ('fortune', ?) ON CONFLICT(action) DO UPDATE SET awarded_at = excluded.awarded_at", now);
@@ -206,7 +234,7 @@ export class MebiMeritProfile {
   balanceData() {
     const row = this.ctx.storage.sql.exec('SELECT balance, legacy_imported FROM merit_balance WHERE id = 1').toArray()[0];
     const debt=this.ctx.storage.sql.exec('SELECT debt FROM merit_debt WHERE id = 1').toArray()[0]?.debt||0;
-    return { balance: row?.balance || 0, debt, netBalance:(row?.balance||0)-debt, canImportLegacy: !row?.legacy_imported };
+    return { balance: row?.balance || 0, ...(this.bank?{wagerable:Math.max(0,row.balance-restricted(this))}:{}), debt, netBalance:(row?.balance||0)-debt, canImportLegacy: !row?.legacy_imported };
   }
 
   readBalance() {

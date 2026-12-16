@@ -4353,7 +4353,7 @@
         bows = window.MebiMerit.getNet ? window.MebiMerit.getNet() : window.MebiMerit.get();
         $("bows").textContent = bows;
         const debt = window.MebiMerit.getDebt ? window.MebiMerit.getDebt() : 0;
-        $("bows").title = debt ? `Dư nợ: ${debt.toLocaleString("vi-VN")} công đức. Lạy và gõ mõ để trả nợ.` : "Công đức Mebi";
+        $("bows").title = debt ? `Dư nợ: ${debt.toLocaleString("vi-VN")} công đức. Quản lý khoản vay tại Mebi Bank.` : "Công đức Mebi";
       };
       Promise.resolve(window.MebiMerit.ready).then(renderTempleMerit).catch(() => {
         $("bows").textContent = "--";

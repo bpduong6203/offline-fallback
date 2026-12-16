@@ -5,7 +5,7 @@ import {MebiMeritProfile} from '../src/mebi-merit-room.js';
 // Production continues to use the existing MERIT binding.
 export function localMerit(){
   const profiles=new Map(),databases=[];
-  return {MERIT:{idFromName:id=>id,get(id){
+  const env={MERIT:{idFromName:id=>id,get(id){
     if(!profiles.has(id)){
       const db=new DatabaseSync(':memory:');databases.push(db);
       const storage={sql:{exec(query,...params){
@@ -15,8 +15,12 @@ export function localMerit(){
       // SELECT queries without parameters must return their rows.
       const exec=storage.sql.exec;
       storage.sql.exec=(query,...params)=>/^\s*SELECT/i.test(query)?{toArray:()=>db.prepare(query).all(...params)}:exec(query,...params);
-      profiles.set(id,new MebiMeritProfile({storage}));
+      profiles.set(id,new MebiMeritProfile({storage,id,blockConcurrencyWhile(fn){
+        const task=(this.queue||Promise.resolve()).then(fn);
+        this.queue=task.catch(()=>{});return task;
+      }},env));
     }
     return profiles.get(id);
   }},close(){for(const db of databases)db.close();}};
+  return env;
 }

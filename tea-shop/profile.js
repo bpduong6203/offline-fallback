@@ -1,3 +1,4 @@
+import {gameChange} from '../src/bank-store.js';
 import {initialState,validateState,advance,act,capacity,STARTER_STOCK,STARTER_STOCK_VERSION,BASE_GARDEN_POTS} from './engine.js';
 // Runs inside the existing merit Durable Object: inventory, receipt and wallet
 // changes commit in the same SQLite transaction, without a cross-object payment.
@@ -51,6 +52,7 @@ export function teaProfile(profile,request){
      if(!['tick','pause','settings','owner'].includes(body.action))state.economy=(state.economy||0)+1;
    }
    if(delta)sql.exec('UPDATE merit_balance SET balance = balance + ?, legacy_imported = 1 WHERE id = 1',delta);
+   if(delta)gameChange(profile,delta,'TEA',Math.max(0,delta));
    state.revision++;state.receipts.push(body.requestId);state.receipts=state.receipts.slice(-100);
    const raw=JSON.stringify(state);sql.exec('INSERT INTO tea_save (id,data,backup) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, backup=excluded.backup',1,raw,raw);
    return result(archive?{archive}:{});

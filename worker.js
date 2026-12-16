@@ -1,3 +1,4 @@
+import {bankApi} from './src/bank-api.js';
 import {handleDaily} from './src/daily-login.js';
 import {dailyClient} from './src/daily-client.js';
 import {handleChat,withSharedChat} from './src/shared-chat.js';
@@ -53,6 +54,7 @@ import {MERIT_CLIENT_SCRIPT,handleMeritRequest,getMeritIdentity} from './src/meb
 const app = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if(url.pathname.startsWith('/api/bank/')||/^\/mebi-bank(?:\/admin)?\/?$/.test(url.pathname))return bankApi(request,env);
     if(url.pathname.startsWith('/api/daily-login/'))return handleDaily(request,env);
     if(url.pathname==='/daily-login.js')return new Response(dailyClient,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'}});
     if(url.pathname==='/api/tea-shop')return handleTeaRequest(request,env);

@@ -10,6 +10,7 @@ export const body = (hostname) => `  </style>
     <div class="status" id="homeStatus">Đang tự động thử kết nối lại...</div>
     <section class="game-library" id="homeLibrary" aria-label="Thư viện trò chơi" hidden>
       <div class="library-heading"><strong>CHỌN GAME</strong><span>Chọn một trò để bắt đầu</span></div>
+      <a href="/mebi-bank" style="display:inline-flex;gap:10px;padding:12px 18px;margin:0 0 18px;border-radius:18px;background:#e4efff;color:#254478;box-shadow:0 5px 14px #30487019;text-decoration:none;font-weight:750">🏦 Mebi Bank</a>
       <nav class="tabs" aria-label="Danh sách game">
       <a class="tab on" href="/?game=flappy"><span class="game-icon">🐞</span><span><b>Flappy Bug</b><small>Vượt chướng ngại vật</small></span></a>
       <a class="tab" href="/?game=caro"><span class="game-icon">⭕</span><span><b>Caro</b><small>Đấu với máy hoặc bạn bè</small></span></a>
