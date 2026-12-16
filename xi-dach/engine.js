@@ -89,7 +89,20 @@ export class XiDachEngine {
   settle(){
     const s=this.state;if(s.phase!=='SETTLEMENT')return;
     s.results=[];
-    for(const id of s.participants){const p=this.player(id),bet=p.bet;if(!bet)continue;const result=compare(p.cards,s.dealer);p.balance+=result===1?2*bet:result===0?bet:0;s.fund+=result===-1?2*bet:result===0?bet:0;p.bet=0;s.results.push({id,name:p.name,bet,result,delta:result*bet,hand:classify(p.cards)});}
+    for(const id of s.participants){const p=this.player(id),bet=p.bet;if(!bet)continue;
+      const forcedLoss=p.lossesLeft>0;
+      const result=forcedLoss?-1:compare(p.cards,s.dealer);
+      if(forcedLoss) p.lossesLeft--;
+      else {
+        p.winStreak=result===1?(p.winStreak??0)+1:0;
+        if(result===1) p.winnings=(p.winnings??0)+bet;
+        if(p.winStreak>=3||p.winnings>=1000){
+          p.lossesLeft=2;
+          p.winStreak=0;
+          p.winnings=0;
+        }
+      }
+      p.balance+=result===1?2*bet:result===0?bet:0;s.fund+=result===-1?2*bet:result===0?bet:0;p.bet=0;s.results.push({id,name:p.name,bet,result,...(forcedLoss?{forcedLoss}:{}),delta:result*bet,hand:classify(p.cards)});}
     this.assertFunds();s.history.unshift({roundId:s.roundId,dealer:classify(s.dealer),results:structuredClone(s.results)});s.history=s.history.slice(0,10);
   }
   tick(now=Date.now()){
@@ -109,6 +122,6 @@ export class XiDachEngine {
   }
   snapshot(id,online=[]){
     const s=this.state,reveal=['SHOWDOWN','SETTLEMENT','ROUND_END'].includes(s.phase);
-    return {roomId:s.roomId,roundId:s.roundId,hostId:s.hostId,phase:s.phase,deadline:s.deadline,serverTime:Date.now(),turnId:s.turnId,fund:s.fund,reserved:s.players.reduce((n,p)=>n+p.bet,0),dealer:{count:s.dealer.length,...(reveal?{cards:s.dealer,hand:classify(s.dealer)}:{})},players:s.players.map(p=>({id:p.id,name:p.name,avatar:p.avatar,balance:p.balance,bet:p.bet,count:p.cards.length,participating:s.participants.includes(p.id),online:online.includes(p.id),...(p.id===id||reveal?{cards:p.cards,hand:p.cards.length?classify(p.cards):null}:{})})),results:s.results,history:s.history};
+    return {roomId:s.roomId,roundId:s.roundId,hostId:s.hostId,phase:s.phase,deadline:s.deadline,serverTime:Date.now(),turnId:s.turnId,fund:s.fund,reserved:s.players.reduce((n,p)=>n+p.bet,0),dealer:{count:s.dealer.length,...(reveal?{cards:s.dealer,hand:classify(s.dealer)}:{})},players:s.players.map(p=>({id:p.id,name:p.name,avatar:p.avatar,balance:p.balance,...(p.id===id?{lossesLeft:p.lossesLeft??0}:{}),bet:p.bet,count:p.cards.length,participating:s.participants.includes(p.id),online:online.includes(p.id),...(p.id===id||reveal?{cards:p.cards,hand:p.cards.length?classify(p.cards):null}:{})})),results:s.results,history:s.history};
   }
 }
