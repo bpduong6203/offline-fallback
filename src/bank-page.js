@@ -79,7 +79,7 @@ function form(){
  '<div class="actions">'+options.map(n=>{const v=loan?n:Math.max(1,Math.floor(n*s.debt/100));return btn(loan?fmt(n):n+'%','amount:'+v,v>max)}).join('')+
  btn('Tối đa','amount:'+max,!max)+(loan?'':btn('Tất toán','amount:'+s.debt,!s.debt||s.debt>max))+'</div>'+
  '<label>Số Công Đức<input id="amount" type="number" min="'+min+'" max="'+max+'" step="'+min+'" value="'+Math.min(max,loan?500:max)+'" required></label>'+
- (loan?'<input aria-label="Chọn mức vay" type="range" id="slider" min="0" step="100" max="'+max+'" value="'+Math.min(max,500)+'"><p>10% mỗi 24 giờ trên gốc còn lại. Không tính lãi kép. Tiền vay không dùng để đặt cược hoặc chuyển khoản.</p>':'<p>Trả lãi trước, sau đó trả gốc từ khoản cũ nhất.</p>')+
+ (loan?'<input aria-label="Chọn mức vay" type="range" id="slider" min="0" step="100" max="'+max+'" value="'+Math.min(max,500)+'"><p>10% mỗi 24 giờ trên gốc còn lại. Không tính lãi kép. Có thể dùng Công Đức vay để cược Xì Dách. Không thể chuyển khoản bằng tiền vay.</p>':'<p>Trả lãi trước, sau đó trả gốc từ khoản cũ nhất.</p>')+
  primary('Xem trước giao dịch','preview',!max)+'</section>';
 }
 function render(){

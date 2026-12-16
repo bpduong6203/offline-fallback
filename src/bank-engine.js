@@ -68,7 +68,7 @@ export function overview(a,f,balance,now){
  const state=status(a,now),allowed=['ACTIVE','DUE_SOON','NO_LOAN','PAID_OFF'].includes(state);
  const available=Math.min(remaining,f.cash-f.policy.reserve,f.policy.ceiling-f.outstanding-(f.pending||0));
  return {...t,id:a.id,name:a.name,score:a.score,rank,limit,remaining,state,balance,auto:a.auto,
-  transferable:Math.max(0,balance-a.restricted-a.unknown),wagerable:Math.max(0,balance-a.restricted),
+  transferable:Math.max(0,balance-a.restricted-a.unknown),wagerable:balance,
   maxLoan:allowed&&f.open?Math.max(0,Math.floor(available/100)*100):0,
   maxPay:Math.min(balance,t.debt),contract:a.loan?.id,due:a.loan?.due,parts:a.loan?.parts||[],
   revision:a.revision,version:f.policy.version,scoring:p.scoring,transfers:f.policy.transfers,open:f.open};

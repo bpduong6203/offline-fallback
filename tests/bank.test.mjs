@@ -105,7 +105,10 @@ test('two concurrent 6000 draws, duplicate retries, rollback and betting restric
  const completed=results.find(x=>x.status==='fulfilled').value;
  if(results[0].status==='fulfilled')assert.equal((await a.call('loans',q)).receipt.ref,completed.receipt.ref);
  assert.equal((await a.game('balance')).balance,6000);
- await assert.rejects(meritWallet(env).change(a.id,-10,'xidach:'+key()));
+ const m=meritWallet(env),seat=key();
+ assert.equal(await m.change(a.id,-10,'xidach:bet:'+seat+':0:'+key()),5990);
+ assert.equal(await m.change(a.id,10,'xidach:refund:'+seat+':10:'+key()),6000);
+ assert.equal((await a.call('overview')).transferable,0);
  const sql=env.MERIT.get(HUB).ctx.storage.sql;
  sql.exec("CREATE TRIGGER fail_ledger BEFORE INSERT ON bank_log WHEN NEW.kind='PAYMENT' BEGIN SELECT RAISE(ABORT,'stop'); END");
  const repay=await a.quote('repayments',6000);
@@ -115,6 +118,23 @@ test('two concurrent 6000 draws, duplicate retries, rollback and betting restric
  sql.exec('DROP TRIGGER fail_ledger');
  await a.call('repayments',repay);
  assert.equal((await a.call('overview')).balance,s.balance);
+});
+test('legacy debt 89 leaves all 31 playable but refunds cannot unlock transfers',async t=>{
+ const {env,wallet}=setup(t),a=wallet(),m=meritWallet(env),seat=key();
+ env.MERIT.get(a.id).ctx.storage.sql.exec('UPDATE merit_debt SET debt=89; UPDATE merit_balance SET balance=31');
+ assert.equal((await a.call('overview')).wagerable,31);
+ assert.equal(await m.get(a.id),31);
+ const change=(amount,kind,previous)=>m.change(a.id,amount,['xidach',kind,seat,previous,key()].join(':'));
+ await assert.rejects(change(-40,'bet',0));
+ assert.equal(await change(-30,'bet',0),1);
+ assert.equal(await change(10,'refund',30),11);
+ assert.equal(await change(20,'refund',20),31);
+ assert.equal((await a.call('overview')).transferable,0);
+ await change(-10,'bet',0);
+ assert.equal(await change(20,'win',10),41);
+ const s=await a.call('overview');
+ assert.equal(s.transferable,10);
+ assert.equal(s.principal,89);
 });
 test('automatic repayment on a unique daily claim and CMS-controlled transfers',async t=>{
  const {wallet}=setup(t),a=wallet(),b=wallet();

@@ -23,6 +23,7 @@ function init(sql,local){
  CREATE TABLE IF NOT EXISTS bank_state(id INTEGER PRIMARY KEY,data TEXT);
  CREATE TABLE IF NOT EXISTS bank_log(ref TEXT PRIMARY KEY,owner TEXT,kind TEXT,at INTEGER,data TEXT);
  CREATE INDEX IF NOT EXISTS bank_history ON bank_log(owner,at);
+ CREATE TABLE IF NOT EXISTS bank_borrowed_stakes(owner TEXT,seat TEXT,amount INTEGER,PRIMARY KEY(owner,seat));
  CREATE TABLE IF NOT EXISTS bank_escrow(owner TEXT,seat TEXT,unverified INTEGER,PRIMARY KEY(owner,seat));
  CREATE TABLE IF NOT EXISTS bank_requests(owner TEXT,key TEXT,input TEXT,result TEXT,PRIMARY KEY(owner,key));`);
  if(!one(sql,'SELECT id FROM bank_state')){
@@ -74,6 +75,7 @@ export function gameChange(profile,delta,source,income=0,week=null,reference='')
  const {sql,id}=profile.bank,a=read(sql,id),f=fundOf(sql),now=Date.now();
  accrue(sql,a,f,now);
  const after=balance(sql,id),before=after-delta;
+ const {restricted:loanBefore,unknown:unknownBefore}=a;
  if(delta<0){
   // Spending consumes verified funds first. Unknown recredits never unlock transfers.
   a.restricted=Math.min(a.restricted,after);
@@ -86,11 +88,20 @@ export function gameChange(profile,delta,source,income=0,week=null,reference='')
    const held=one(sql,'SELECT unverified FROM bank_escrow WHERE owner=? AND seat=?',id,seat);
    const prior=Number(oldBet);
    let unverified=prior?(held?.unverified??prior):0;
-   if(kind==='bet')unverified+=Math.max(0,read(sql,id).unknown-a.unknown);
-   else{
-    const restored=Math.min(delta-income,unverified);
+   let borrowed=prior?(one(sql,'SELECT amount FROM bank_borrowed_stakes WHERE owner=? AND seat=?',id,seat)?.amount??0):0;
+   if(kind==='bet'){
+    borrowed+=loanBefore-a.restricted;
+    unverified+=unknownBefore-a.unknown;
+   }else{
+    // Restore the loan portion of the stake, excluding net winnings.
+    const stake=delta-income;
+    const loanRefund=Math.min(stake,borrowed);
+    a.restricted+=loanRefund;borrowed-=loanRefund;
+    const restored=Math.min(stake-loanRefund,unverified);
     a.unknown+=restored;unverified-=restored;
    }
+   if(borrowed)sql.exec('INSERT OR REPLACE INTO bank_borrowed_stakes VALUES(?,?,?)',id,seat,borrowed);
+   else sql.exec('DELETE FROM bank_borrowed_stakes WHERE owner=? AND seat=?',id,seat);
    if(kind==='bet'||(kind==='refund'&&prior>delta))sql.exec('INSERT OR REPLACE INTO bank_escrow VALUES(?,?,?)',id,seat,unverified);
    else sql.exec('DELETE FROM bank_escrow WHERE owner=? AND seat=?',id,seat);
   }

@@ -149,7 +149,8 @@ export class MebiMeritProfile {
         const receipt=this.ctx.storage.sql.exec('SELECT delta FROM merit_transactions WHERE transaction_id = ?',body.transactionId).toArray()[0];
         if(receipt)return receipt.delta===delta?this.readBalance():Response.json({error:'Transaction conflict'},{status:400});
         const row=this.ctx.storage.sql.exec('SELECT balance FROM merit_balance WHERE id = 1').toArray()[0];
-        if(delta<0&&row.balance-restricted(this) < -delta)return Response.json({error:'Insufficient merit'},{status:409});
+        const isBet=body.transactionId.startsWith('xidach:bet:');
+        if(delta<0&&row.balance-(isBet?0:restricted(this)) < -delta)return Response.json({error:'Insufficient merit'},{status:409});
         this.ctx.storage.sql.exec('UPDATE merit_balance SET balance = balance + ?, legacy_imported = 1 WHERE id = 1',delta);
         this.ctx.storage.sql.exec('INSERT INTO merit_transactions (transaction_id, delta) VALUES (?, ?)',body.transactionId,delta);
         const win=body.transactionId.startsWith('xidach:win:');
@@ -234,7 +235,7 @@ export class MebiMeritProfile {
   balanceData() {
     const row = this.ctx.storage.sql.exec('SELECT balance, legacy_imported FROM merit_balance WHERE id = 1').toArray()[0];
     const debt=this.ctx.storage.sql.exec('SELECT debt FROM merit_debt WHERE id = 1').toArray()[0]?.debt||0;
-    return { balance: row?.balance || 0, ...(this.bank?{wagerable:Math.max(0,row.balance-restricted(this))}:{}), debt, netBalance:(row?.balance||0)-debt, canImportLegacy: !row?.legacy_imported };
+    return { balance: row?.balance || 0, ...(this.bank?{wagerable:row.balance}:{}), debt, netBalance:(row?.balance||0)-debt, canImportLegacy: !row?.legacy_imported };
   }
 
   readBalance() {
