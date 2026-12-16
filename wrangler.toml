@@ -10,6 +10,9 @@ routes = [
 # Nếu trước đây bạn đã tắt địa chỉ *.workers.dev cho Worker này thì bỏ dấu # ở dòng dưới
 # workers_dev = false
 
+[vars]
+MEBI_BANK_ENABLED = "1"
+
 # Bi-a và Caro (chuyển tin nhắn giữa 2 người)
 [[durable_objects.bindings]]
 name = "POOL"
