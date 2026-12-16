@@ -1,25 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
 import {localMerit} from '../scripts/local-merit.mjs';
 import {injectChatHtml} from '../src/shared-chat.js';
 // Node does not import Wrangler's HTML text modules. Adapt only that import in memory.
 const entry=new URL('../worker.js',import.meta.url);
 const html=await readFile(new URL('../src/page/games/Mini_Motorways.html',import.meta.url),'utf8');
-const chibiRushHtml=await readFile(new URL('../src/page/games/chibi-rush.html',import.meta.url),'utf8');
-const partyCatsHtml=await readFile(new URL('../src/page/games/party-cats.html',import.meta.url),'utf8');
-const towerCityHtml=await readFile(new URL('../src/page/games/tower-city.html',import.meta.url),'utf8');
-const coCaNguaHtml=await readFile(new URL('../src/page/games/co-ca-ngua.html',import.meta.url),'utf8');
-const chuaMebiHtml=await readFile(new URL('../src/page/games/chua-mebi.html',import.meta.url),'utf8');
-const aiLaTrieuPhuHtml=await readFile(new URL('../src/page/games/ai-la-trieu-phu.html',import.meta.url),'utf8');
 const source=(await readFile(entry,'utf8'))
-  .replace("import chuaMebi from './src/page/games/chua-mebi.html';",`const chuaMebi=${JSON.stringify(chuaMebiHtml)};`)
-  .replace("import coCaNgua from './src/page/games/co-ca-ngua.html';",`const coCaNgua=${JSON.stringify(coCaNguaHtml)};`)
-  .replace("import miniMotorways from './src/page/games/Mini_Motorways.html';",`const miniMotorways=${JSON.stringify(html)};`)
-  .replace("import chibiRush from './src/page/games/chibi-rush.html';",`const chibiRush=${JSON.stringify(chibiRushHtml)};`)
-  .replace("import partyCats from './src/page/games/party-cats.html';",`const partyCats=${JSON.stringify(partyCatsHtml)};`)
-  .replace("import towerCity from './src/page/games/tower-city.html';",`const towerCity=${JSON.stringify(towerCityHtml)};`)
-  .replace("import aiLaTrieuPhu from './src/page/games/ai-la-trieu-phu.html';",`const aiLaTrieuPhu=${JSON.stringify(aiLaTrieuPhuHtml)};`)
+  .replace(/^import (\w+) from '(\.\/[^']+\.html)';/gm,(_,name,path)=>`const ${name}=${JSON.stringify(readFileSync(new URL(path,entry),'utf8'))};`)
   .replace(/from '(\.\/[^']+)'/g,(_,relative)=>`from '${new URL(relative,entry).href}'`);
 const worker=(await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)).default;
 
@@ -32,6 +21,16 @@ test('tea shop routes serve playable page, HEAD, reject writes and protect its A
  assert.equal((await worker.fetch(new Request('https://example.test/api/tea-shop'))).status,503);
  assert.equal((await worker.fetch(new Request('https://example.test/goc-tra-nho'),{HOME_SESSION_SECRET:'required'})).status,302);
  assert.equal((await worker.fetch(new Request('https://example.test/api/tea-shop'),{HOME_SESSION_SECRET:'required'})).status,401);
+});
+test('daily login is served in the lobby and protected by the session',async()=>{
+ const script=await worker.fetch(new Request('https://example.test/daily-login.js'));
+ assert.equal(script.status,200);
+ new Function(await script.text());
+ for(const action of ['claim','check-in','status']){
+  const response=await worker.fetch(new Request('https://example.test/api/daily-login/'+action,{method:action==='status'?'GET':'POST'}),{});
+  assert.equal(response.status,401);
+ }
+ assert.match(injectChatHtml(html),/src="\/daily-login.js"/);
 });
 test('shared chat is injected across repo game pages and served independently from game rooms',async()=>{
  for(const path of ['/snake','/xi-dach','/ty-phu','/chua-mebi','/uno','/tien-len','/stickman-fight','/party-cats','/chibi-rush','/co-ca-ngua','/tower-city','/ai-la-trieu-phu','/__game/bomb-arena','/__game/mini-motorways']){

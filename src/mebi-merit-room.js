@@ -1,3 +1,4 @@
+import {calendar,dailyWallet} from './daily-login.js';
 // ===== Gieo quẻ cầu may: toàn bộ bảng tỉ lệ nằm ở đây, server là nơi duy nhất quyết định kết quả =====
 const FORTUNE_STAKE = 5;
 const FORTUNE_COOLDOWN_MS = 2000;
@@ -67,6 +68,11 @@ export class MebiMeritProfile {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if(url.pathname==='/calendar'){
+      const {action,wallet}=await request.json();
+      return calendar(this.ctx.storage,action,wallet);
+    }
+    if(url.pathname==='/daily-wallet')return dailyWallet(this,await request.json());
     if (url.pathname === '/tea') return teaProfile(this,request);
     if (url.pathname === '/reward') {
       if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'POST' } });

@@ -1,3 +1,5 @@
+import {handleDaily} from './src/daily-login.js';
+import {dailyClient} from './src/daily-client.js';
 import {handleChat,withSharedChat} from './src/shared-chat.js';
 import teaShop from './src/page/games/tea-shop.generated.js';
 import {handleTeaRequest} from './src/tea-api.js';
@@ -51,6 +53,8 @@ import {MERIT_CLIENT_SCRIPT,handleMeritRequest,getMeritIdentity} from './src/meb
 const app = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if(url.pathname.startsWith('/api/daily-login/'))return handleDaily(request,env);
+    if(url.pathname==='/daily-login.js')return new Response(dailyClient,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'}});
     if(url.pathname==='/api/tea-shop')return handleTeaRequest(request,env);
     if(url.pathname==='/shared-chat.js')return new Response(request.method==='HEAD'?null:SHARED_CHAT_CLIENT,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'}});
     if(url.pathname==='/api/chat')return handleChat(request,env);

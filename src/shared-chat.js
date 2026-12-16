@@ -1,9 +1,9 @@
 import {getMeritIdentity} from './mebi-merit-api.js';
 import {requireGameLogin} from './auth.js';
 
-export function injectChatHtml(html){
+export function injectChatHtml(html,includeDaily=true){
   if(html.includes('src="/shared-chat.js"'))return html;
-  const tag='<script defer src="/shared-chat.js"></script>';
+  const tag=(includeDaily?'<script defer src="/daily-login.js"></script>':'')+'<script defer src="/shared-chat.js"></script>';
   return /<\/body\s*>/i.test(html)?html.replace(/<\/body\s*>/i,tag+'</body>'):html+tag;
 }
 export async function withSharedChat(response){

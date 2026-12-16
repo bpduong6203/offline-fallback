@@ -10,7 +10,7 @@ export function localChat(){
     decorate(res){
       const end=res.end,writeHead=res.writeHead;let html=false;
       res.writeHead=function(status,...args){const headers=args.find(arg=>arg&&typeof arg==='object');html=String(headers?.['Content-Type']||headers?.['content-type']||res.getHeader('Content-Type')||'').includes('text/html');if(html&&headers){delete headers['Content-Length'];delete headers['content-length'];}return writeHead.call(this,status,...args);};
-      res.end=function(body,...args){if(typeof body==='string'&&html)body=injectChatHtml(body);return end.call(this,body,...args);};
+      res.end=function(body,...args){if(typeof body==='string'&&html)body=injectChatHtml(body,false);return end.call(this,body,...args);};
     },
     async http(req,res){
       const path=req.url?.split('?')[0];
