@@ -289,17 +289,20 @@ async function enter(op, details = {}) {
     if (pick) point = pick;
     else tell('Chọn trong khung nét đứt trên mặt nước');
   };
-  const action = $('#action');
-  action.onpointerdown = $('#column').onpointerdown = (e) => {
+  const action = $('#action'), room = $('.room');
+  room.onpointerdown = (e) => {
     if (action.disabled || e.button !== 0 || !e.isPrimary) return;
+    if (!action.contains(e.target)) {
+      if (!room.classList.contains('reeling') || e.target.closest('button, a, input, select, textarea, [data-op]')) return;
+    }
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    room.setPointerCapture(e.pointerId);
     press();
   };
   action.onclick = (e) => {
     if (e.detail === 0) press();
   };
-  action.onlostpointercapture = $('#column').onlostpointercapture = release;
+  room.onlostpointercapture = release;
   update();
   window.scrollTo(0, 0);
 }
@@ -434,8 +437,8 @@ function update() {
           ? 'Chọn điểm thả trong làn · Chạm hoặc nhấn Space'
           : active
             ? p.settings.tap
-              ? 'Chạm để đổi hướng · Giữ cá trong vùng xanh'
-              : 'Giữ để nâng · Nhả để hạ · Giữ cá trong vùng xanh'
+              ? 'Chạm bất kỳ đâu để đổi hướng · Giữ cá trong vùng xanh'
+              : 'Nhấn giữ bất kỳ đâu để nâng · Nhả để hạ'
             : reel
               ? 'Giữ để kéo, nhả để giảm độ căng'
               : '',

@@ -821,6 +821,11 @@ aside:not(:empty) {
   border-radius: 5px;
 }
 .room.reeling {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
   position: fixed;
   inset: 0;
   z-index: 2147483647;
@@ -844,6 +849,7 @@ aside:not(:empty) {
   min-height: 0;
 }
 .reeling .scene canvas {
+  cursor: inherit;
   position: absolute;
   inset: 0;
   height: 100%;

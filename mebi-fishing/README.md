@@ -5,7 +5,7 @@
 1. Dùng Node.js 24 và chạy `npm ci` nếu chưa có thư viện. Chạy `npm run dev` ở thư mục gốc.
 2. Mở [Mebi Fishing](http://localhost:5173/mebi-fishing). Chọn **Câu một mình** để thử ở Hồ Sen hoặc **Tạo phòng** để chọn vùng, quyền truy cập và sức chứa.
 3. Để thử 2–4 người, dùng các hồ sơ trình duyệt có kho cookie riêng. Mở liên kết mời hoặc nhập mã phòng ở mỗi hồ sơ. Hai tab cùng hồ sơ dùng chung ví và ghế. Chọn **Tiếp quản** để chuyển quyền điều khiển.
-4. Chọn điểm thả trong làn, thả câu, chờ **GIẬT!**, nhấn một lần rồi nhả. Giữ để nâng · Nhả để hạ · Giữ cá trong vùng xanh. Dùng phím cách hoặc nhấn vào cột hay nút chính. Có thể bật **Chạm để đổi hướng** trong Cài đặt.
+4. Chọn điểm thả trong làn, thả câu, chờ **GIẬT!**, nhấn một lần rồi nhả. Giữ để nâng · Nhả để hạ · Giữ cá trong vùng xanh. Khi kéo cá, giữ chuột trái hoặc chạm giữ ở bất kỳ đâu trên màn hình chơi, trừ nút **Thu cần**. Phím cách và nút chính vẫn hoạt động. Có thể bật **Chạm để đổi hướng** trong Cài đặt.
 
 ## Cột nước Mebi
 

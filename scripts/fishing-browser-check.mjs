@@ -166,9 +166,12 @@ try {
         return response;
       };
     })()`);
-    const pos = await evaluate(
-      "(()=>{const r=document.querySelector('.glass').getBoundingClientRect();return {x:r.x+20,y:r.y+60}})()",
-    );
+    const pos = { x: 18, y: 110 };
+    assert.equal(await evaluate('document.elementFromPoint(18,110).id'), 'water');
+    await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pos] });
+    assert.equal(await action(), 'Nhả để hạ');
+    await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await until("document.querySelector('#action').textContent==='Giữ để nâng'", 'touch release');
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...pos, button: 'left', clickCount: 1 });
     await until("document.querySelector('#action').textContent==='Nhả để hạ'", 'mouse');
     await cdp('Input.dispatchMouseEvent', {
@@ -178,6 +181,7 @@ try {
       button: 'left',
       clickCount: 1,
     });
+    assert.equal(await action(), 'Giữ để nâng');
     // Drive only visible controls using the observed band and fish centres.
     let down = false,
       prev = 0.28,
