@@ -108,7 +108,10 @@ function fire(g, i, targets, now) {
   shots.push(...volley.map((s) => ({ ...s, turn: g.turn })));
   g.miss[i] = 0;
   if (sunk(shots).length === 5) end(g, i, 'Đã đánh chìm cả hạm đội', now);
-  else turn(g, 1 - i, now);
+  else {
+    const keepTurn = g.version >= 3 && volley.some((shot) => shot.result !== 'MISS');
+    turn(g, keepTurn ? i : 1 - i, now);
+  }
 }
 export function action(g, i, b, now) {
   check(b.matchId === g.matchId, 'Ván đã thay đổi');

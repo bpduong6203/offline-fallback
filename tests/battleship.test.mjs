@@ -6,6 +6,7 @@ import { dispatch } from '../src/bank-store.js';
 import {
   types,
   body,
+  rotateShip,
   validate,
   randomFleet,
   resolve,
@@ -42,7 +43,33 @@ test('1000 reproducible fleets, overlap, edge, duplicate and direction', () => {
   assert.throws(() => validate(fleet.slice(1)));
   validate([{ ...fleet[0], at: 10 }, ...fleet.slice(1)]);
 });
-test('classic locks placement, switches side on hit, miss, sink, and awards once', () => {
+test('four clockwise turns preserve the pivot and restore each hull exactly', () => {
+  for (const type of types) {
+    const size = body({ type, at: 0, step: 1 }).length;
+    const start = { type, at: 44 - Math.floor((size - 1) / 2), step: 1 };
+    let ship = start;
+    for (const step of [10, -1, -10, 1]) {
+      ship = rotateShip(ship);
+      assert.equal(ship.step, step);
+      const line = body(ship).sort((a, b) => a - b);
+      assert.equal(line[Math.floor((size - 1) / 2)], 44);
+      if (step === -1) assert.deepEqual(body(ship), body(start).reverse());
+      assert.deepEqual(validate([ship], false), [ship]);
+    }
+    assert.deepEqual(ship, start);
+  }
+});
+test('rotation rejects edges and collisions without moving the original ship', () => {
+  const carrier = { type: 'CARRIER', at: 42, step: 1 };
+  assert.throws(() => rotateShip({ ...carrier, at: 0 }), /mép biển/);
+  assert.throws(() => rotateShip({ ...carrier, at: 20, step: 10 }), /mép biển/);
+  assert.throws(() => body({ ...carrier, at: 40, step: -1 }), /mép biển/);
+  assert.throws(() => body({ ...carrier, at: 24, step: -10 }), /mép biển/);
+  const blocker = { type: 'DESTROYER', at: 24, step: 1 };
+  assert.throws(() => validate([rotateShip(carrier), blocker], false), /đã có tàu/);
+  assert.deepEqual(body(carrier), [42, 43, 44, 45, 46]);
+});
+test('classic keeps the shooter after hits and sinks, passes on misses and stops at victory', () => {
   const g = start(1);
   assert.throws(() => ready(g));
   const shots = resolve(fleet, [], [10, 98, 99], 3, 'classic');
@@ -52,15 +79,54 @@ test('classic locks placement, switches side on hit, miss, sink, and awards once
   );
   assert.deepEqual(shots[2].line, [98, 99]);
   assert.equal(shots[1].type, 'DESTROYER');
+  command(g, 0, 'fire', [33]);
+  assert.equal(g.side, 1);
+  command(g, 1, 'fire', [33]);
+  assert.equal(g.side, 0);
   for (const at of fleet.flatMap(body)) {
+    const turn = g.turn;
     command(g, 0, 'fire', [at]);
-    if (g.phase === 'playing') command(g, 1, 'fire', [40 + g.shots[1].length]);
+    assert.equal(g.side, 0);
+    assert.equal(g.turn, turn + Number(g.phase === 'playing'));
   }
   assert.equal(g.phase, 'finished');
   assert.equal(g.records[0].coins[0], 50);
   assert.equal(g.bonus, undefined);
   assert.throws(() => command(g, 0, 'fire', [33]));
   assert.deepEqual(g.score, [1, 0]);
+});
+test('Salvo keeps one fresh turn for a mixed volley, then passes after all misses', () => {
+  for (const rule of ['salvo', 'secret']) {
+    const g = start(1, rule);
+    command(g, 0, 'fire', [98, 99, 10, 11, 12]);
+    assert.equal(g.side, 0);
+    assert.equal(g.turn, 2);
+    assert.equal(g.deadline, 61200);
+    assert.throws(() => command(g, 1, 'fire', [10, 11, 12, 13]), /Chưa đến lượt/);
+    command(g, 0, 'fire', [0, 13, 14, 15, 16]);
+    assert.equal(g.side, 0);
+    command(g, 0, 'fire', [40, 41, 42, 43, 44]);
+    assert.equal(g.side, 1);
+    assert.equal(view(g, 1).quota, 4);
+  }
+});
+test('a bot hit schedules another shot and existing v2 series keep their original turn rules', () => {
+  const g = start(1);
+  g.players[1].bot = true;
+  // Leave the bot only two untried cells, both on the remaining destroyer.
+  g.shots[1] = resolve(fleet, [], Array.from({ length: 98 }, (_, i) => i), 98, 'classic');
+  command(g, 0, 'fire', [33]);
+  const due = g.deadline;
+  tick(g, due);
+  assert.equal(g.side, 1);
+  assert.equal(g.shots[1].at(-1).result, 'HIT');
+  assert.ok(g.deadline > due);
+  tick(g, g.deadline);
+  assert.equal(g.winner, 1);
+  const legacy = start(1);
+  legacy.version = 2;
+  command(legacy, 0, 'fire', [0]);
+  assert.equal(legacy.side, 1);
 });
 test('Salvo is atomic, resolves two sinks, secret hits have no identifying properties', () => {
   const f = validate([
@@ -178,10 +244,13 @@ test('BO3 maximum payouts, lost wallet response and outbox retry after restart',
   g.players[1].id = 'guest';
   const harbor = new Harbor(storage, env);
   for (let n = 0; n < 3; n++) {
-    for (const at of fleet.flatMap(body)) {
-      command(g, g.side, 'fire', [at]);
-      if (g.phase === 'playing') command(g, g.side, 'fire', [at]);
-    }
+    const first = g.side;
+    const targets = fleet.flatMap(body);
+    for (const at of targets.slice(0, -1)) command(g, first, 'fire', [at]);
+    command(g, first, 'fire', [33]);
+    for (const at of targets.slice(0, -1)) command(g, 1 - first, 'fire', [at]);
+    command(g, 1 - first, 'fire', [33]);
+    command(g, first, 'fire', [targets.at(-1)]);
     storage.transactionSync(() => harbor.save(g, Date.now()));
     if (n < 2) {
       command(g, 0, 'next');
@@ -341,6 +410,8 @@ test('HTTP two seats, stale tab, competing joins, private resume, rewards and re
     target = players[1 - game.side];
   const fire = { ...ids, turn: 1, id: crypto.randomUUID(), targets: [0, 98, 99, 20, 21] };
   const first = (await shooter('fire', fire)).game;
+  assert.equal(first.side, game.side);
+  assert.equal(first.turn, 2);
   assert.deepEqual(first.shots[game.side][0], { at: 0, result: 'HIT', turn: 1 });
   assert.equal(first.fleets, undefined);
   assert.deepEqual((await shooter('fire', fire)).game.shots, first.shots);

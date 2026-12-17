@@ -9,7 +9,7 @@ export const types = Object.keys(ships);
 export const rules = { classic: 'Classic · Từng phát', salvo: 'Salvo · Bắn loạt', secret: 'Salvo bí mật' };
 export const levels = ['Dễ', 'Vừa', 'Khó'];
 export const config = {
-  version: 2,
+  version: 3,
   sink: 10,
   placement: 90000,
   disconnect: 60000,
@@ -26,14 +26,28 @@ export const valid = (i) => Number.isInteger(i) && i >= 0 && i < 100;
 export function check(ok, message) {
   if (!ok) throw new Error(message);
 }
+const directions = [1, 10, -1, -10];
+export const clockwise = (step) => directions[(directions.indexOf(step) + 1) % directions.length];
 export function body({ type, at, step }) {
-  check(types.includes(type) && [1, 10].includes(step), 'Tàu hoặc hướng không hợp lệ');
+  check(types.includes(type) && directions.includes(step), 'Tàu hoặc hướng không hợp lệ');
   const line = Array.from({ length: ships[type][0] }, (_, i) => at + i * step);
   check(
-    valid(at) && valid(line.at(-1)) && (step === 10 || (at % 10) + line.length <= 10),
+    valid(at) && valid(line.at(-1)) &&
+      (Math.abs(step) === 10 || Math.floor(at / 10) === Math.floor(line.at(-1) / 10)),
     'Tàu vượt mép biển',
   );
   return line;
+}
+export function rotateShip(ship) {
+  const line = body(ship);
+  // Even lengths snap to the upper/left middle cell regardless of bow direction.
+  const half = (line.length - 1) / 2;
+  const pivot = Math.min(...line) + Math.floor(half) * Math.abs(ship.step);
+  const step = clockwise(ship.step);
+  const at = pivot - (step > 0 ? Math.floor(half) : Math.ceil(half)) * step;
+  const rotated = { type: ship.type, at, step };
+  body(rotated);
+  return rotated;
 }
 export function validate(fleet, full = true) {
   check(Array.isArray(fleet) && fleet.length <= 5 && (!full || fleet.length === 5), 'Cần đủ 5 tàu');

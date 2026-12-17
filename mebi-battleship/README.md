@@ -2,7 +2,7 @@
 
 Trong sảnh Mebi Games, chọn **MebiBattleShip**. Với dev server của repo, dùng Node có `node:sqlite`, chạy `npm run dev` và mở [cảng](http://localhost:5173/mebi-battleship). Trang gốc của dev server mở Bomb Arena.
 
-- Đấu máy hoặc tạo phòng sau khi chọn luật và BO1/BO3. Mỗi lượt đổi bên kể cả khi trúng. Sau ba phát trượt liên tiếp, nút Hải đăng gợi ý mục tiêu bằng dữ liệu người chơi đã thấy.
+- Đấu máy hoặc tạo phòng sau khi chọn luật và BO1/BO3. Bắn trúng hoặc đánh chìm tàu thì được bắn tiếp. Với Salvo và Salvo bí mật, chỉ cần một phát trúng để được bắn thêm một loạt. Sau ba phát trượt liên tiếp, nút Hải đăng gợi ý mục tiêu bằng dữ liệu người chơi đã thấy.
 - Để thử 1v1 trên cùng máy, mở liên kết mời trong hồ sơ trình duyệt khác hoặc cửa sổ ẩn danh. Hai tab dùng chung cookie được coi là một người. Phiên mới tiếp tục trận sẽ thay phiên cũ.
 - Chọn tàu trong khay rồi chọn ô gốc, nhấn R để xoay. Khi giao chiến dùng mũi tên, Space, Esc và Enter trên lưới mục tiêu.
 - Cả hai chế độ cần kết nối máy chủ. Dữ liệu local dùng SQLite trong bộ nhớ, mất khi tắt server.

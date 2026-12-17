@@ -33,7 +33,8 @@ export const harbor = `<svg viewBox="0 0 660 320" aria-hidden="true" class="harb
 <path fill="#dffff5" d="M29 249Q83 251 115 236Q145 264 185 243Q209 262 244 251Q311 270 371 242Q399 256 451 222Q438 255 391 263H119Z"/>
 </svg>`;
 
-export function model(type, tier = 0, vertical = false) {
+export function model(type, tier = 0, step = 1) {
+  const vertical = Math.abs(step) === 10;
   const width = ships[type][0] * 40,
     c = colors[tier] || colors[0],
     sub = type === 'SUBMARINE';
@@ -46,7 +47,13 @@ export function model(type, tier = 0, vertical = false) {
     'M6 12q8 16 16 0M6 20q8 16 16 0',
     'M16 10l3 7 8 3-8 3-3 7-3-7-8-3 8-3Z',
   ][tier];
-  return `<svg class="model ${tier >= 4 ? 'shine' : ''}" viewBox="0 0 ${vertical ? 40 : width} ${vertical ? width : 40}" aria-hidden="true"><g transform="${vertical ? 'translate(40 0) rotate(90)' : ''}">
+  const transform = {
+    1: '',
+    10: 'translate(40 0) rotate(90)',
+    [-1]: `translate(${width} 40) rotate(180)`,
+    [-10]: `translate(0 ${width}) rotate(270)`,
+  }[step];
+  return `<svg class="model ${tier >= 4 ? 'shine' : ''}" viewBox="0 0 ${vertical ? 40 : width} ${vertical ? width : 40}" aria-hidden="true"><g transform="${transform}">
  <path fill="${c}" stroke="#143049" stroke-width="2.5" d="M${sub ? 17 : 5} 5H${width - 30}Q${width - 9} 7 ${width - 2} 20Q${width - 9} 33 ${width - 30} 35H${sub ? 17 : 5}Q${sub ? -11 : 1} 20 ${sub ? 17 : 5} 5Z"/>
  <path stroke="#ffffffa8" fill="none" d="M13 9H${width - 28}L${width - 9} 20L${width - 28} 31H13"/>
  <path d="${detail}" stroke="#ffde81" stroke-width="2" fill="none"/>

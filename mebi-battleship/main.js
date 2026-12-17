@@ -2,6 +2,8 @@ import {
   types,
   ships,
   body,
+  clockwise,
+  rotateShip,
   validate,
   randomFleet,
   cells,
@@ -132,7 +134,7 @@ function stakeInfo(stake) {
 }
 function help() {
   dialog(
-    `${harbor}<h2>Hải đội Mebi</h2><p>1. Xếp 5 tàu ngang hoặc dọc. Các tàu được chạm nhau.</p><p>2. Chọn ô rồi khai hỏa. Bắn xong đổi lượt, kể cả khi trúng.</p><p>3. Đánh chìm cả hạm đội để thắng.</p><p>○ Trượt　<span class="danger">× Trúng　✹ Chìm</span></p><p>Salvo bắn một loạt theo số tàu còn nổi. Chế độ bí mật chỉ báo tên khi chìm. Sau ba lần trượt liên tiếp, hải đăng gợi ý một tọa độ từ nhật ký của bạn.</p><small>Dùng mũi tên, Space để chọn, R để xoay, Esc để xóa và Enter để bắn.</small><nav>${button('close', 'Bỏ qua')}${button('close', 'Đã hiểu', 'primary')}</nav>`,
+    `${harbor}<h2>Hải đội Mebi</h2><p>1. Xếp 5 tàu ngang hoặc dọc. Các tàu được chạm nhau.</p><p>2. Chọn ô rồi khai hỏa. Trúng hoặc đánh chìm tàu thì được bắn tiếp.</p><p>3. Đánh chìm cả hạm đội để thắng.</p><p>○ Trượt　<span class="danger">× Trúng　✹ Chìm</span></p><p>Salvo bắn một loạt theo số tàu còn nổi. Trúng ít nhất một ô thì được bắn thêm một loạt. Chế độ bí mật chỉ báo tên khi chìm. Sau ba lần trượt liên tiếp, hải đăng gợi ý một tọa độ từ nhật ký của bạn.</p><small>Dùng mũi tên, Space để chọn, R để xoay, Esc để xóa và Enter để bắn.</small><nav>${button('close', 'Bỏ qua')}${button('close', 'Đã hiểu', 'primary')}</nav>`,
   );
 }
 async function home() {
@@ -190,7 +192,12 @@ function board(id, boats, shots, gear, interactive = false) {
      return `${i % 10 === 0 ? `<small>${label(i)[0]}</small>` : ''}<button class="cell ${shot?.result || ''} ${index >= 0 ? 'aim' : ''}" data-cell="${i}" aria-label="${shot ? description(shot) : label(i) + (unit ? ' ' + ships[unit.type][1] : '') + (index >= 0 ? ' mục tiêu ' + (index + 1) : '')}" style="${pos(i)}" ${!interactive || shot ? 'disabled' : ''} ${id === 'place' && unit ? 'draggable="true"' : ''}><b>${index >= 0 ? index + 1 : shot?.result === 'SUNK' ? '✹' : shot && shot.result !== 'MISS' ? '×' : ''}</b></button>`;
    })
    .join('')}
- ${boats.map((p) => `<div style="${pos(p.at)}/span ${p.step === 10 ? ships[p.type][0] : 1}/span ${p.step === 1 ? ships[p.type][0] : 1};pointer-events:none;z-index:2;display:grid;min-height:0;min-width:0">${model(p.type, gear[types.indexOf(p.type)], p.step === 10)}</div>`).join('')}</div>`;
+ ${boats.map((p) => {
+   const vertical = Math.abs(p.step) === 10;
+   const line = body(p);
+   const area = `${pos(Math.min(...line))}/span ${vertical ? line.length : 1}/span ${vertical ? 1 : line.length}`;
+   return `<div style="${area};pointer-events:none;z-index:2;display:grid;min-height:0;min-width:0">${model(p.type, gear[types.indexOf(p.type)], p.step)}</div>`;
+ }).join('')}</div>`;
 }
 function clock() {
   const el = $('.clock');
@@ -215,11 +222,13 @@ function render() {
       head +
       `<div class="layout"><section>${title('Bố trí hạm đội', `<small>${fleet.length}/5 tàu</small>`)}${board('place', fleet, [], gear[m], !locked)}</section><section><h2>${ready[m] ? 'Đã sẵn sàng' : 'Chọn tàu rồi chọn ô gốc'}</h2><small>Đối thủ ${ready[o] ? 'đã sẵn sàng' : 'đang xếp tàu'}</small>
   <div class="tray">${types.map((t) => button('ship-' + t, model(t, gear[m][types.indexOf(t)]) + ships[t][1] + ' · ' + ships[t][0] + (fleet.some((p) => p.type === t) ? ' ✓' : ''), type === t ? 'selected' : '', locked).replace('<button', '<button draggable="true"')).join('')}</div>
-  <div class="row">${button('rotate', 'Xoay ' + (step === 1 ? '↔' : '↕'), '', locked)}${button('remove', 'Về khay', '', locked)}</div><nav>${button('random', 'Ngẫu nhiên', '', locked)}${button('clear', 'Đặt lại', '', locked)}</nav><nav>${button('ready', 'Sẵn sàng', 'primary', locked || fleet.length !== 5)}</nav></section></div>`;
+  <div class="row">${button('rotate', 'Xoay 90° ↻ · ' + ({1:'→',10:'↓',[-1]:'←',[-10]:'↑'})[step], '', locked)}${button('remove', 'Về khay', '', locked)}</div><nav>${button('random', 'Ngẫu nhiên', '', locked)}${button('clear', 'Đặt lại', '', locked)}</nav><nav>${button('ready', 'Sẵn sàng', 'primary', locked || fleet.length !== 5)}</nav></section></div>`;
   } else if (phase === 'playing') {
     const mine = shots[m],
       enemy = shots[o],
       myTurn = g.side === m && !g.paused;
+    const shootingAgain = shots[g.side].at(-1)?.turn === g.turn - 1;
+    const turnLabel = shootingAgain ? (myTurn ? 'Bạn được bắn tiếp' : 'Đối thủ bắn tiếp') : (myTurn ? 'Lượt của bạn' : 'Lượt đối thủ');
     const visible = sunk(mine)
       .filter((s) => s.line)
       .map((s) => ({ type: s.type, at: s.line[0], step: s.line[1] - s.line[0] }));
@@ -233,7 +242,7 @@ function render() {
       head +
       `<div class="boards"><section class="${expanded ? '' : 'mini'}">${title('Biển nhà · ' + (5 - sunk(enemy).length) + ' tàu', button('expand', expanded ? 'Thu nhỏ' : 'Phóng to', 'miniToggle'))}
   ${board('own', g.fleet, enemy, gear[m])}<div class="log" aria-live="polite"><b>Nhật ký khai hỏa</b>${log.map((s) => `<div>${s.i === m ? 'Bạn' : 'Địch'} · ${description(s)}</div>`).join('')}</div></section>
-  <section class="target">${title(g.paused ? 'Tạm dừng' : myTurn ? 'Lượt của bạn' : 'Lượt đối thủ', `<small>Địch còn ${5 - sunk(mine).length} tàu</small>`)}
+  <section class="target">${title(g.paused ? 'Tạm dừng' : turnLabel, `<small>Địch còn ${5 - sunk(mine).length} tàu</small>`)}
   ${board('target', visible, mine, gear[o], myTurn)}
   <div class="bar"><b>Đã ngắm ${selected.length}/${g.quota} · ${selected.map(label).join(', ') || '—'}</b>${button('reset', 'Xóa lựa chọn', '', !selected.length)}</div>
   <nav>${button('fire', 'Khai hỏa ' + g.quota + ' phát', 'primary', !myTurn || selected.length !== g.quota)}${beacon ? button('beacon', 'Hải đăng', '', !myTurn) : ''}</nav>
@@ -386,17 +395,17 @@ function preview(x) {
   dialog(
     `<h2>${x.name}</h2>${select('demo', names, 0)}<div class="sample tall"></div><nav>${x.effect ? '' : button('flip', 'Xoay')}${button('close', 'Đóng')}</nav>`,
   );
-  let vertical = false;
+  let previewStep = 1;
   const draw = () => {
     const n = +$('#demo').value;
     $('#modal .sample').innerHTML = x.effect
       ? effect(x.tier, ['launch', 'MISS', 'HIT', 'SUNK', 'win'][n])
-      : model(types[n], x.tier, vertical);
+      : model(types[n], x.tier, previewStep);
   };
   $('#demo').onchange = draw;
   if (!x.effect)
     $('#modal [data-op=flip]').onclick = () => {
-      vertical = !vertical;
+      previewStep = clockwise(previewStep);
       draw();
     };
   draw();
@@ -410,8 +419,8 @@ async function save(next) {
   const clean = validate(next, false);
   receive((await send('save', { fleet: clean, draft: g.draft })).game);
 }
-function move(at, dir = step) {
-  return [...fleet.filter((p) => p.type !== type), { type, at, step: dir }];
+function move(at) {
+  return [...fleet.filter((p) => p.type !== type), { type, at, step }];
 }
 function choose(t) {
   type = t;
@@ -552,8 +561,8 @@ async function handle(op) {
       return save(fleet.filter((p) => p.type !== type));
     case 'rotate': {
       const p = fleet.find((p) => p.type === type);
-      if (p) return save(move(p.at, step === 1 ? 10 : 1));
-      step = step === 1 ? 10 : 1;
+      if (p) return save(fleet.map((ship) => ship === p ? rotateShip(ship) : ship));
+      step = clockwise(step);
       return render();
     }
     case 'ready':
@@ -607,8 +616,9 @@ function ghost(e) {
     state = 'bad';
   }
   for (let n = 0; n < ships[type][0]; n++) {
-    if (step === 1 && (+el.dataset.cell % 10) + n >= 10) break;
-    $(`#place [data-cell="${+el.dataset.cell + n * step}"]`)?.classList.add(state);
+    const at = +el.dataset.cell;
+    if (Math.abs(step) === 1 && Math.floor((at + n * step) / 10) !== Math.floor(at / 10)) break;
+    $(`#place [data-cell="${at + n * step}"]`)?.classList.add(state);
   }
 }
 app.onpointerover = ghost;

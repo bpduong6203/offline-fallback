@@ -80,7 +80,7 @@ try {
         if (await evaluate(expression)) return;
         await wait(100);
       }
-      throw Error('Not ready: ' + label);
+      throw Error('Not ready: ' + label + '\n' + await evaluate('document.body.innerText'));
     }
     const click = async (selector) => {
       assert(await evaluate(`!!document.querySelector(${JSON.stringify(selector)})`), selector);
@@ -135,22 +135,38 @@ try {
     await op('close');
     await op('home');
     await evaluate(
-      "document.querySelector('#rule').value='secret';document.querySelector('#rule').dispatchEvent(new Event('change'))",
+      "document.querySelector('#level').value='0';document.querySelector('#rule').value='secret';document.querySelector('#rule').dispatchEvent(new Event('change'))",
     );
     await op('bot');
     await until('!!document.querySelector("#place")', 'placement');
     await op('clear');
-    await click('[data-cell="0"]');
-    await op('rotate');
+    await op('ship-CARRIER');
+    await click('[data-cell="42"]');
+    await op('ship-CARRIER');
+    const hull = "document.querySelector('#place .model')";
+    const center = "document.querySelector('#place [data-cell=\"44\"]')";
+    for (const angle of [90, 180, 270, 0]) {
+      if (angle === 180) await cdp('Input.dispatchKeyEvent', {type:'keyDown',key:'r',code:'KeyR'});
+      else await op('rotate');
+      const transform = angle ? 'rotate(' + angle + ')' : '';
+      await until(hull + ".querySelector('g').getAttribute('transform').endsWith(" + JSON.stringify(transform) + ")" +
+        (angle ? '' : " && !" + hull + ".querySelector('g').getAttribute('transform')"), 'rotation ' + angle);
+      const midpoint = await evaluate(`[${hull},${center}].map(el=>{
+        const r=el.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]
+      })`);
+      assert.ok(midpoint[0].every((v,i)=>Math.abs(v-midpoint[1][i])<1),JSON.stringify(midpoint));
+    }
     await op('random');
     await layouts('placing');
     await op('ready');
     await until("!!document.querySelector('#target .cell:enabled')", 'turn');
     await layouts('play');
-    await evaluate('document.querySelector(\'#target [data-cell="99"]:enabled\')?.click()');
-    for (let i = 0; i < 5; i++) await click('#target .cell:enabled:not(.aim)');
+    const quota = await evaluate("Number(document.querySelector('[data-op=fire]').textContent.match(/[0-9]+/)[0])");
+    await click('#target [data-cell="99"]:enabled');
+    for (let i = 1; i < quota; i++) await click('#target .cell:enabled:not(.aim)');
     await op('fire');
-    await until("document.querySelectorAll('#target .cell:disabled').length===5", 'volley');
+    await until("document.querySelectorAll('#target .cell:is(.MISS,.HIT,.SUNK)').length===" + quota, 'volley');
+    await until("!!document.querySelector('#target .cell:enabled')", 'turn after volley');
     await cdp('Page.reload');
     await until("!!document.querySelector('[data-op=resume]')", 'resume');
     await op('resume');
@@ -228,12 +244,16 @@ try {
     assert.match(await other("document.querySelector('dialog').textContent"), /20% \(40\).*160/);
     await guest('join');
     await until("!!document.querySelector('#place')", 'both seats');
+    const occupied = "Number(document.querySelector('#place .cell[draggable=true]').dataset.cell)";
+    const hostCell = await evaluate(occupied);
+    const guestCell = await other(occupied);
     await op('ready');
     await guest('ready');
     await until("!!document.querySelector('#target')", 'pvp');
     await wait(900);
     const shooter = (await evaluate("!!document.querySelector('#target .cell:enabled')")) ? evaluate : other;
-    for (const i of [0, 1, 2, 3, 99]) {
+    const hit = shooter === evaluate ? guestCell : hostCell;
+    for (const i of [hit, ...[0, 1, 2, 3, 99].filter((n) => n !== hit).slice(-4)]) {
       await shooter('document.querySelector(\'#target [data-cell="' + i + '"]\').click()');
       await wait(60);
     }
@@ -242,6 +262,9 @@ try {
     await until("document.querySelectorAll('.cell.MISS,.cell.HIT,.cell.SUNK').length===5", 'both views');
     await wait(900);
     assert.equal(await other("document.querySelectorAll('.cell.MISS,.cell.HIT,.cell.SUNK').length"), 5);
+    assert.equal(await shooter("document.querySelector('.target h2').textContent"), 'Bạn được bắn tiếp');
+    assert.equal(await shooter("document.querySelectorAll('#target .cell:enabled').length"), 95);
+    assert.equal(await shooter("document.querySelectorAll('#target .aim').length"), 0);
     await guest('giveup');
     await guest('yes-giveup');
     await until("!!document.querySelector('[data-op=again]')", 'finished');
