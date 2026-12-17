@@ -1,7 +1,7 @@
 export const zones = ['Hồ Sen', 'Suối Trúc', 'Rừng Đước', 'Vịnh San Hô', 'Biển Giông', 'Vực Ánh Trăng'];
 export const ranks = ['Thường', 'Khá hiếm', 'Hiếm', 'Sử thi', 'Huyền thoại'];
 export const config = {
-  version: 1,
+  version: 2,
   starter: 50,
   flight: 600,
   cooldown: 1500,
@@ -14,11 +14,21 @@ export const config = {
   vote: 20000,
   challenge: 300000,
   heartbeat: 500,
-  rewards: [2, 4, 8, 16, 40],
+  rewards: [4, 8, 16, 32, 80],
   reaction: [2400, 2100, 1900, 1700, 1500],
   strain: [11, 13, 15, 17, 19],
   pull: [20, 18, 16, 14, 12],
 };
+// Independent of species, rank and bait. Chance is in thousandths.
+export const shines = [
+  { name: 'Thường', chance: 815, multiplier: 1 },
+  { name: 'Xanh lá', chance: 100, multiplier: 2, color: '#20ce74' },
+  { name: 'Xanh dương', chance: 50, multiplier: 3, color: '#258aff' },
+  { name: 'Tím', chance: 20, multiplier: 4, color: '#b45cff' },
+  { name: 'Vàng', chance: 10, multiplier: 5, color: '#ffbf18' },
+  { name: '7 màu', chance: 4, multiplier: 8, color: '#ff72ab' },
+  { name: 'Ám quang', chance: 1, multiplier: 12, color: '#411664' },
+];
 export const baits = [
   ['Mồi Cơm', 1, [60, 25, 10, 4, 1]],
   ['Trùn Quế', 2, [39, 34, 18, 7, 2]],
@@ -101,6 +111,48 @@ export const fish = [
   ['F46', 5, 'Cá cần câu biển sâu', 2, 650, 3800],
   ['F47', 5, 'Cá mái chèo ánh bạc', 3, 6000, 35000],
   ['F48', 5, 'Hải long nguyệt thực', 4, 25000, 150000],
+  ['F49', 0, 'Cá mè trắng', 0, 300, 4500],
+  ['F50', 0, 'Cá bảy màu', 0, 2, 12],
+  ['F51', 0, 'Cá trắm cỏ', 1, 700, 5500],
+  ['F52', 0, 'Cá tai tượng', 2, 650, 4900],
+  ['F53', 0, 'Cá thác lác cườm', 2, 350, 3600],
+  ['F54', 0, 'Cá vàng đuôi voan', 3, 80, 800],
+  ['F55', 0, 'Bạch ngư liên hoa', 4, 2400, 12500],
+  ['F56', 1, 'Cá mương', 0, 20, 140],
+  ['F57', 1, 'Cá chạch suối', 0, 30, 230],
+  ['F58', 1, 'Cá quất', 1, 300, 2100],
+  ['F59', 1, 'Cá lăng đuôi đỏ', 2, 800, 7600],
+  ['F60', 1, 'Cá anh vũ', 2, 300, 2600],
+  ['F61', 1, 'Cá bỗng ngọc bích', 3, 1400, 8500],
+  ['F62', 1, 'Thủy long trúc ảnh', 4, 3200, 16000],
+  ['F63', 2, 'Cá bống dừa', 0, 15, 120],
+  ['F64', 2, 'Cá sơn', 0, 25, 210],
+  ['F65', 2, 'Cá ngát', 1, 250, 2600],
+  ['F66', 2, 'Cá bống tượng', 2, 400, 3700],
+  ['F67', 2, 'Cá hồng bạc', 2, 650, 5300],
+  ['F68', 2, 'Cá đao rừng ngập mặn', 3, 2100, 11500],
+  ['F69', 2, 'Hắc ngư đại thụ', 4, 5000, 23000],
+  ['F70', 3, 'Cá thia vàng', 0, 15, 110],
+  ['F71', 3, 'Cá bàng chài', 0, 45, 380],
+  ['F72', 3, 'Cá bò Picasso', 1, 150, 900],
+  ['F73', 3, 'Cá thiên thần hoàng đế', 2, 250, 1500],
+  ['F74', 3, 'Cá ngựa lá', 2, 20, 180],
+  ['F75', 3, 'Cá trạng nguyên', 3, 10, 85],
+  ['F76', 3, 'Phượng ngư san hô', 4, 900, 7200],
+  ['F77', 4, 'Cá bạc má', 0, 90, 490],
+  ['F78', 4, 'Cá sòng', 0, 130, 850],
+  ['F79', 4, 'Cá nhồng', 1, 600, 4500],
+  ['F80', 4, 'Cá cam', 2, 1400, 9200],
+  ['F81', 4, 'Cá thu ngàng', 2, 3000, 26000],
+  ['F82', 4, 'Cá mập đầu búa', 3, 12000, 65000],
+  ['F83', 4, 'Kình ngư bão tố', 4, 30000, 130000],
+  ['F84', 5, 'Cá răng nanh', 0, 40, 320],
+  ['F85', 5, 'Cá mắt thùng', 0, 60, 410],
+  ['F86', 5, 'Cá rồng đen', 1, 150, 1200],
+  ['F87', 5, 'Cá chình miệng rộng', 2, 850, 5700],
+  ['F88', 5, 'Cá mập ma', 2, 950, 9800],
+  ['F89', 5, 'Cá vây tay', 3, 14000, 78000],
+  ['F90', 5, 'Tinh long vực thẳm', 4, 32000, 150000],
 ].map(([id, zone, name, rank, min, max], i) => ({
   id,
   zone,
@@ -112,6 +164,10 @@ export const fish = [
   reward: config.rewards[rank],
 }));
 export const species = Object.fromEntries(fish.map((f) => [f.id, f]));
+export const exhibit = (book, id) => {
+  const { grams, at, shine = 0 } = book[id].showcase ?? book[id];
+  return { id, grams, at, shine };
+};
 export const weight = (g) =>
   g < 1000 ? g + ' g' : (g / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) + ' kg';
 export const total = (p) => p.stock.reduce((sum, x) => sum + x, 0);

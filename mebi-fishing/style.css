@@ -548,6 +548,33 @@ article button {
   width: 100%;
   border-radius: 16px;
 }
+.shine-guide {
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 15px;
+  background: #e6f7f1;
+}
+.shine-guide summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+.shine-guide div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(106px, 1fr));
+  gap: 8px;
+}
+.shine-guide span {
+  text-align: center;
+  background: white;
+  border-radius: 12px;
+  font-size: 13px;
+  padding: 6px;
+}
+.shine-guide img, .shine-guide b {
+  display: block;
+  max-width: 100px;
+  margin: auto;
+}
 .tank {
   background: linear-gradient(#7ae2df, #117c9b 60%, #153e64);
   border-radius: 20px;

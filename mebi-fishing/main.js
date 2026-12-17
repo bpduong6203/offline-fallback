@@ -2,6 +2,8 @@ import {
   config,
   zones,
   fish,
+  shines,
+  exhibit,
   species,
   baits,
   rods,
@@ -22,7 +24,11 @@ const tab = uid(),
   date = (n) => new Date(n).toLocaleDateString('vi-VN');
 const btn = (op, label, cls = '', disabled = false) =>
   `<button type="button" class="${cls}" data-op="${op}" ${disabled ? 'disabled' : ''}>${label}</button>`;
-const img = (id, cls = '') => `<img alt="" class="${cls}" src="${icon(id)}">`;
+const img = (id, shine = 0, cls = '') => `<img alt="" class="${cls}" src="${icon(id, shine)}">`;
+const sparkle = (s) => s ? ' ✦ ' + shines[s].name : '';
+const shineGuide = () => `<details class="shine-guide"><summary>✦ 6 dạng lấp lánh · Thưởng đến ×12</summary>
+<p>Mọi loài đều có thể lấp lánh. Bể ưu tiên dạng hiếm nhất bạn đã bắt.</p>
+<div>${shines.slice(1).map((s,i) => `<span>${img('F01', i+1)}<b>${s.name}</b>${fmt(s.chance/10)}% · ×${s.multiplier}</span>`).join('')}</div></details>`;
 const select = (id, list, value = 0) =>
   `<select id="${id}">${list.map((x, i) => `<option value="${i}" ${i === value ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
 const clock = () => Date.now() + offset;
@@ -185,12 +191,12 @@ async function home() {
   const count = Object.keys(p.book).length;
   app.innerHTML = `<section class="hero"><canvas id="water" aria-label="Bến câu bên hồ sen"></canvas><div>
  <b>HỘI CÂU CÁ　·　MEBI GAMES</b><h1>Mebi Fishing</h1>
- <p>6 ngư trường · 48 loài cá · Tối đa 4 người</p>
+ <p>6 ngư trường · ${fish.length} loài cá · Tối đa 4 người</p>
  ${r ? btn('resume', 'Tiếp tục · ' + r.name, 'primary') : btn('solo', 'Câu một mình →', 'primary')}</div></section>
  <nav class="tiles">${[
    ['shop', '🪱', 'Shop mồi', total(p) + ' viên'],
    ['rods', '🎣', 'Xưởng cần', 'Cấp ' + p.level + ' · ' + skins[p.skin].name],
-   ['book', '📖', 'Sổ cá', count + ' / 48 loài'],
+   ['book', '📖', 'Sổ cá', count + ' / ' + fish.length + ' loài'],
    ['tank', '🐠', 'Bể cá', p.tank.length + ' / 6 loài'],
  ]
    .map(([op, i, name, detail]) => btn(op, `<i>${i}</i><span>${name}<small>${detail}</small></span>`))
@@ -223,7 +229,7 @@ function showSummary() {
   const s = p.summary;
   app.innerHTML = `<section><small>CHUYẾN CÂU · ${s?.room || ''}</small><h2>Hẹn gặp lại trên bến!</h2>${
     s
-      ? `<div class="grid"><article><h3>${s.caught} con · ${s.fresh} loài mới</h3>${s.heavy ? img(s.heavy.id) + species[s.heavy.id].name + ' · ' + weight(s.heavy.grams) : 'Chưa bắt được cá'}</article>
+      ? `<div class="grid"><article><h3>${s.caught} con · ${s.fresh} loài mới</h3>${s.heavy ? img(s.heavy.id, s.heavy.shine) + species[s.heavy.id].name + sparkle(s.heavy.shine) + ' · ' + weight(s.heavy.grams) : 'Chưa bắt được cá'}</article>
  <article><h3>Thực nhận ${money(s.net)}</h3><p>Thưởng ${s.gross} · Trả nợ ${s.paid}</p><p>Đã chi ${s.spent} · Chờ xử lý 0</p></article></div>`
       : ''
   }<nav>${btn('home', 'Về cảng', 'sea')}</nav></section>`;
@@ -398,7 +404,7 @@ function update() {
             (x.away
               ? ' · Mất mạng'
               : x.result?.id && clock() - x.result.at < 4000
-                ? ' · ' + species[x.result.id].name
+                ? ' · ' + species[x.result.id].name + sparkle(x.result.shine)
                 : ''),
         ),
       )
@@ -411,7 +417,7 @@ function update() {
     !idle || !f || pinned
       ? ''
       : f.id
-        ? `${img(f.id)}<div><b>${species[f.id].name} · ${weight(f.grams)}</b> <small>${ranks[species[f.id].rank]} ${f.giant ? '· Khổng lồ' : ''} ${f.fresh ? '· Loài mới' : f.best ? '· Kỷ lục' : ''}</small><small>+${money(f.reward)}${f.reward !== f.net ? ' · Trả nợ ' + (f.reward - f.net) + ' · Nhận ' + f.net : ''}</small></div>${btn('display:' + f.id, 'Trưng bày')}${btn('again', 'Câu tiếp')}`
+        ? `${img(f.id, f.shine)}<div><b>${species[f.id].name} · ${weight(f.grams)}</b> ${f.shine ? `<strong>✦ Lấp lánh ${shines[f.shine].name} · ×${shines[f.shine].multiplier}</strong>` : ''}<small>${ranks[species[f.id].rank]} ${f.giant ? '· Khổng lồ' : ''} ${f.fresh ? '· Loài mới' : f.best ? '· Kỷ lục' : ''}</small><small>+${money(f.reward)}${f.reward !== f.net ? ' · Trả nợ ' + (f.reward - f.net) + ' · Nhận ' + f.net : ''}</small></div>${btn('display:' + f.id, 'Trưng bày')}${btn('again', 'Câu tiếp')}`
         : `<div>${fails[f.reason]}</div>${btn('again', 'Câu tiếp')}`,
   );
 }
@@ -516,15 +522,16 @@ function album(zone = bookZone) {
   bookZone = zone;
   const subset = fish.filter((f) => f.zone === zone);
   open(
-    'Sổ cá · ' + Object.keys(p.book).length + '/48',
+    'Sổ cá · ' + Object.keys(p.book).length + '/' + fish.length,
     `<p>${p.legend ? '★ Huyền thoại sáu vùng nước' : ''} ${p.frame ? '✧ Ngọn đèn chung · ' + (p.record / 1000).toFixed(1) + 's' : ''}</p>
- <nav>${select('zoneBook', zones, zone)}<b>${subset.filter((f) => p.book[f.id]).length}/8 ${p.badges[zone] ? '★ Huy hiệu vùng' : ''}</b></nav>
+ ${shineGuide()}
+ <nav>${select('zoneBook', zones, zone)}<b>${subset.filter((f) => p.book[f.id]).length}/${subset.length} ${p.badges[zone] ? '★ Huy hiệu vùng' : ''}</b></nav>
  <div class="grid">${subset
    .map((f) => {
      const x = p.book[f.id],
        best = [0, 1, 3, 3, 3][f.rank];
-     return `<article>${img(f.id, x ? '' : 'shadow')}<h3>${x ? f.name : '???'}</h3><small>${ranks[f.rank]} · +${f.reward} CĐ</small>
-  ${x ? `<p>${x.count} con · Đầu tiên ${date(x.first)}</p><p>Kỷ lục ${weight(x.grams)} · ${zones[x.zone]} · ${skins[x.skin].name} · ${date(x.at)}</p>${btn('display:' + f.id, p.tank.includes(f.id) ? 'Gỡ khỏi bể' : 'Trưng bày')}` : `<p>${zones[zone]} · Thử ${baits[best].name} (${baits[best].odds[f.rank]}% bậc này)</p>`}</article>`;
+     return `<article>${img(f.id, x?.showcase?.shine, x ? '' : 'shadow')}<h3>${x ? f.name + sparkle(x.showcase?.shine) : '???'}</h3><small>${ranks[f.rank]} · +${f.reward} CĐ</small>
+  ${x ? `<p>${x.count} con · Đầu tiên ${date(x.first)}</p>${x.variants ? `<p>${Object.entries(x.variants).map(([s,n]) => sparkle(s) + ' ×' + n).join(' ')}</p>` : ''}<p>Kỷ lục ${weight(x.grams)} · ${zones[x.zone]} · ${skins[x.skin].name} · ${date(x.at)}</p>${btn('display:' + f.id, p.tank.includes(f.id) ? 'Gỡ khỏi bể' : 'Trưng bày')}` : `<p>${zones[zone]} · Thử ${baits[best].name} (${baits[best].odds[f.rank]}% bậc này)</p>`}</article>`;
    })
    .join('')}</div>`,
     true,
@@ -533,12 +540,12 @@ function album(zone = bookZone) {
 }
 function aquarium(person) {
   const own = !person || person.key === r?.me;
-  const list = own ? p.tank.map((id) => ({ id, ...p.book[id] })) : person.tank;
+  const list = own ? p.tank.map((id) => exhibit(p.book, id)) : person.tank;
   if (!list) return tell('Cần thủ chưa chia sẻ bể cá');
   tank = list;
   open(
     (own ? 'Bể cá của bạn' : person.name) + ' · ' + list.length + '/6',
-    `<div class="tank">${list.map((x, i) => btn('detail:' + i, img(x.id) + species[x.id].name)).join('') || '<span style="color:white">Bể trống</span>'}</div><p id="detail"></p>${own ? `<nav>${btn('book', 'Chọn cá trong sổ')}${btn('share', p.share ? 'Ngừng chia sẻ' : 'Chia sẻ với phòng')}</nav>` : ''}`,
+    `<div class="tank">${list.map((x, i) => btn('detail:' + i, img(x.id, x.shine) + species[x.id].name + sparkle(x.shine))).join('') || '<span style="color:white">Bể trống</span>'}</div><p id="detail"></p>${own ? `<nav>${btn('book', 'Chọn cá trong sổ')}${btn('share', p.share ? 'Ngừng chia sẻ' : 'Chia sẻ với phòng')}</nav>` : ''}`,
     true,
   );
 }
@@ -731,7 +738,7 @@ async function handle(value) {
       return aquarium();
     case 'detail': {
       const x = tank[i];
-      $('#detail').textContent = species[x.id].name + ' · ' + weight(x.grams) + ' · ' + date(x.at);
+      $('#detail').textContent = species[x.id].name + sparkle(x.shine) + ' · ' + weight(x.grams) + ' · ' + date(x.at);
       break;
     }
   }

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { fishing } from '../mebi-fishing/service.js';
 import { advance, cast, hook, migration, roll, step, record } from '../mebi-fishing/engine.js';
-import { config, baits, rods, fish, skins } from '../mebi-fishing/catalog.js';
+import { config, baits, rods, fish, skins, shines, exhibit } from '../mebi-fishing/catalog.js';
 import { localMerit } from '../scripts/local-merit.mjs';
 import { fishingApi } from '../mebi-fishing/api.js';
 import { HUB } from '../src/bank-store.js';
@@ -119,14 +119,14 @@ test('invalid cast after splash refunds the consumed bait exactly once', (t) => 
 });
 const player = (s) => s.room.people.find((x) => x.key === s.room.me);
 test('fish catalog, bait distribution, migration windows and weight extremes', () => {
-  assert.equal(fish.length, 48);
-  assert.equal(new Set(fish.map((f) => f.name)).size, 48);
+  assert.equal(fish.length, 90);
+  assert.equal(new Set(fish.map((f) => f.name)).size, 90);
   assert.equal(rods.length, 10);
   assert.equal(skins.length, 13);
   for (let z = 0; z < 6; z++) {
     assert.deepEqual(
       fish.filter((f) => f.zone === z).map((f) => f.rank),
-      [0, 0, 0, 1, 1, 2, 3, 4],
+      [0, 0, 0, 1, 1, 2, 3, 4, 0, 0, 1, 2, 2, 3, 4],
     );
     assert.equal(migration(z, 90000), null);
     assert.deepEqual(migration(z, 0), migration(z, 89999));
@@ -144,9 +144,30 @@ test('fish catalog, bait distribution, migration windows and weight extremes', (
   }
   assert.equal(roll(0, 0, 0, false, () => 0).grams, 50);
   assert.equal(roll(5, 0, 0, false, () => 0.9999999999).grams, 150000);
-  const swarm = new Array(3).fill(0);
-  for (let i = 0; i < 10000; i++) swarm[+roll(0, 0, 0, true, rng).id.slice(1) - 1]++;
-  assert.ok(Math.abs(swarm[0] - 6000) < 200);
+  let swarm = 0;
+  for (let i = 0; i < 10000; i++) if (roll(0, 0, 0, true, rng).id === 'F01') swarm++;
+  assert.ok(Math.abs(swarm - 30000 / 7) < 200);
+});
+test('shine probabilities, reward multipliers and rarest aquarium specimen', () => {
+  const counts = shines.map(() => 0);
+  for (let i = 0; i < 1000; i++) {
+    const draws = [0.999, 0.999, 0, (i + 0.5) / 1000];
+    const caught = roll(5, 0, 100000, false, () => draws.shift());
+    assert.equal(caught.id, 'F90');
+    assert.equal(caught.reward, [80, 160, 240, 320, 400, 640, 960][caught.shine]);
+    counts[caught.shine]++;
+  }
+  assert.deepEqual(counts, [815, 100, 50, 20, 10, 4, 1]);
+  const p = { book: { F01: { first: 1, at: 1, grams: 330, count: 1, zone: 0, skin: 0 } }, badges: {} };
+  const add = (shine, grams, at) => record(p, { zone: 0, skin: 0, fish: { id: 'F01', shine, grams } }, at);
+  add(6, 70, 2);
+  add(6, 90, 3);
+  add(1, 340, 4);
+  add(0, 350, 5);
+  assert.equal(p.book.F01.grams, 350);
+  assert.equal(p.book.F01.first, 1);
+  assert.deepEqual(p.book.F01.variants, { 1: 1, 6: 2 });
+  assert.deepEqual(exhibit(p.book, 'F01'), { id: 'F01', shine: 6, grams: 90, at: 3 });
 });
 test('fixed 50ms simulation and safe manual level-one play for every rarity', () => {
   for (let i = 0; i < 5; i++) {
@@ -203,7 +224,7 @@ test('starter is unique across tabs, early cancel, last bait, refills and comman
   go(86400000);
   alt('create', room);
   assert.equal(alt('home').profile.stock[0], 0);
-  const buy = { kind: 'BAIT', item: 0, qty: 1, version: 1, key: 'request-a' };
+  const buy = { kind: 'BAIT', item: 0, qty: 1, version: config.version, key: 'request-a' };
   assert.throws(() => alt('buy', buy));
   wallet.change('a', 1);
   assert.equal(alt('buy', buy).balance, 0);
@@ -308,6 +329,11 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   await call('create', room);
   const sql = env.MERIT.get(HUB).ctx.storage.sql;
   const castId = player(await call('cast', { point })).castKey;
+  // Pin only the shine draw before splashdown to exercise the maximum multiplier through Bank.
+  const row = sql.exec('SELECT code,data FROM fish_rooms').toArray()[0];
+  const stored = JSON.parse(row.data);
+  stored.people[0].cast.draws[3] = 0.9995;
+  sql.exec('UPDATE fish_rooms SET data=? WHERE code=?', JSON.stringify(stored), row.code);
   let state;
   do {
     now += 250;
@@ -334,23 +360,25 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   sql.exec('DROP TRIGGER reject_wallet');
   const out = await input(),
     caught = player(out).result;
-  assert.equal(out.balance, 2);
+  assert.equal(caught.shine, 6);
+  assert.equal(caught.reward, 48);
+  assert.equal(out.balance, caught.reward);
   assert.equal(out.profile.stock[0], 49);
   assert.equal(caught.reason, 'landed');
-  assert.equal((await input()).balance, 2);
-  assert.equal((await call('tank', { ids: [caught.id] })).balance, 2);
+  assert.equal((await input()).balance, caught.reward);
+  assert.equal((await call('tank', { ids: [caught.id] })).balance, caught.reward);
   await assert.rejects(call('tank', { ids: ['F48'] }));
-  const buy = { version: 1, kind: 'BAIT', item: 0, qty: 1, key: crypto.randomUUID(), price: 0 };
-  assert.equal((await call('buy', buy)).balance, 1);
-  assert.equal((await call('buy', buy)).balance, 1);
+  const buy = { version: config.version, kind: 'BAIT', item: 0, qty: 1, key: crypto.randomUUID(), price: 0 };
+  assert.equal((await call('buy', buy)).balance, caught.reward - 1);
+  assert.equal((await call('buy', buy)).balance, caught.reward - 1);
   const rows = sql.exec("SELECT * FROM bank_log WHERE kind='FISHING_CATCH_REWARD'").toArray();
   assert.equal(rows.length, 1);
   const account = rows[0].owner;
   sql.exec('UPDATE w' + account + '_merit_balance SET balance=10000');
   for (let i = 1; i < 10; i++)
-    assert.equal((await call('buy', { kind: 'ROD', item: i, version: 1 })).profile.level, i + 1);
-  await assert.rejects(call('buy', { kind: 'ROD', item: 10, version: 1 }));
-  const skin = { kind: 'SKIN', item: 1, version: 1 };
+    assert.equal((await call('buy', { kind: 'ROD', item: i, version: config.version })).profile.level, i + 1);
+  await assert.rejects(call('buy', { kind: 'ROD', item: 10, version: config.version }));
+  const skin = { kind: 'SKIN', item: 1, version: config.version };
   const purchases = await Promise.allSettled([call('buy', skin), call('buy', skin)]);
   assert.equal(purchases.filter((x) => x.status === 'fulfilled').length, 1);
   assert.equal((await call('skin', { item: 1 })).profile.skin, 1);

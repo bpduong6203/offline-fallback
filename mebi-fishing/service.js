@@ -1,4 +1,4 @@
-import { config as c, zones, signals, baits, skins, rods } from './catalog.js';
+import { config as c, zones, signals, baits, skins, rods, exhibit } from './catalog.js';
 import { advance, cast, hook, migration, record, resume, snapshot } from './engine.js';
 import { check } from '../src/bank-engine.js';
 
@@ -86,7 +86,7 @@ function finish(ctx, r, m, reason, at) {
     s.gross += caught.reward;
     s.net += net;
     s.paid += caught.reward - net;
-    if (!s.heavy || caught.grams > s.heavy.grams) s.heavy = { id: caught.id, grams: caught.grams };
+    if (!s.heavy || caught.grams > s.heavy.grams) s.heavy = { id: caught.id, grams: caught.grams, shine: caught.shine };
     challenge(r, m, at, ctx.user);
   }
   ctx.log('cast:' + a.key, m.id, reason, {
@@ -303,9 +303,9 @@ function view(ctx, r, m, now, tab) {
           ? { result, seq: x.cast?.seq }
           : {
               result: result?.id
-                ? { id: result.id, grams: result.grams, at: result.at, key: result.key }
+                ? { id: result.id, shine: result.shine, grams: result.grams, at: result.at, key: result.key }
                 : null,
-              tank: p.share ? p.tank.map((id) => ({ id, grams: p.book[id].grams, at: p.book[id].at })) : null,
+              tank: p.share ? p.tank.map((id) => exhibit(p.book, id)) : null,
             }),
       };
     }),

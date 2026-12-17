@@ -147,7 +147,8 @@ try {
     await wait(1150);
     await op('toggle');
     await until("!!document.querySelector('#result img')", 'catch');
-    assert.match(await evaluate("document.querySelector('#wallet').textContent"), /2 Công Đức/);
+    const earned = await evaluate("document.querySelector('#wallet').textContent");
+    assert.match(earned, /\b(4|8|12|16|20|32|48) Công Đức/);
     assert.match(await evaluate("document.querySelector('#bait').textContent"), /49/);
     await click('#result button');
     await until("!!document.querySelector('.tank img')", 'aquarium');
@@ -157,7 +158,11 @@ try {
     await op('pay');
     await op('choose:0');
     await op('book');
-    assert.match(await evaluate("document.querySelector('dialog h2').textContent"), /1\/48/);
+    assert.match(await evaluate("document.querySelector('dialog h2').textContent"), /1\/90/);
+    await click('.shine-guide summary');
+    await layouts('shine');
+    assert.equal(await evaluate("new Set([...document.querySelectorAll('.shine-guide img')].map(i=>i.src)).size"), 6);
+    assert.equal(await evaluate("document.querySelectorAll('dialog article').length"), 15);
     await op('close');
     await op('rods');
     await op('try:3');

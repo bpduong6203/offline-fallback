@@ -1,4 +1,4 @@
-import { baits, config as c, fish, rods, species } from './catalog.js';
+import { baits, config as c, fish, rods, shines, species } from './catalog.js';
 
 export const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 const clamp = (x) => Math.min(100, Math.max(0, x));
@@ -6,7 +6,8 @@ export function migration(zone, now) {
   const slot = Math.floor(now / 600000),
     start = slot * 600000;
   if (now >= start + 90000) return null;
-  return { id: fish[zone * 8 + ((slot + zone * 3) % 5)].id, until: start + 90000 };
+  const visitors = fish.filter((f) => f.zone === zone && f.rank <= 1);
+  return { id: visitors[(slot + zone * 3) % visitors.length].id, until: start + 90000 };
 }
 export function roll(zone, bait, now, tutorial = false, rng = random) {
   let roll = rng() * 100;
@@ -17,7 +18,10 @@ export function roll(zone, bait, now, tutorial = false, rng = random) {
     .flatMap((f) => (f.id === event?.id ? [f, f, f] : [f]));
   const f = choices[Math.floor(rng() * choices.length)];
   const grams = f.min + Math.floor((f.max - f.min + 1) * rng() ** 2);
-  return { id: f.id, grams, giant: (grams - f.min) / (f.max - f.min) >= 0.95, reward: f.reward, rank };
+  let ticket = Math.floor(rng() * 1000);
+  const shine = shines.findIndex((s) => (ticket -= s.chance) < 0);
+  const reward = f.reward * shines[shine].multiplier;
+  return { id: f.id, grams, giant: (grams - f.min) / (f.max - f.min) >= 0.95, reward, rank, shine };
 }
 export function cast(p, zone, point, now) {
   const rod = rods[p.level - 1];
@@ -30,7 +34,7 @@ export function cast(p, zone, point, now) {
     bait: p.bait,
     skin: p.skin,
     rod,
-    draws: Array.from({ length: 5 }, random),
+    draws: Array.from({ length: 6 }, random),
     phase: 'CASTING',
     start: now,
     water: now + c.flight,
@@ -134,17 +138,26 @@ export function snapshot(a, now, own) {
   };
 }
 export function record(p, a, at) {
-  const { id, grams, giant, reward } = a.fish,
+  const { id, grams, giant, reward, shine = 0 } = a.fish,
     prior = p.book[id],
     best = !prior || grams > prior.grams;
   p.book[id] = {
+    ...prior,
     first: prior?.first ?? at,
     count: (prior?.count || 0) + 1,
     ...(best
       ? { grams, at, skin: a.skin, zone: a.zone }
       : { grams: prior.grams, at: prior.at, skin: prior.skin, zone: prior.zone }),
   };
+  if (shine) {
+    const entry = p.book[id];
+    entry.variants ??= {};
+    entry.variants[shine] = (entry.variants[shine] ?? 0) + 1;
+    const shown = entry.showcase;
+    if (!shown || shine > shown.shine || (shine === shown.shine && grams > shown.grams))
+      entry.showcase = { shine, grams, at };
+  }
   if (!prior && fish.filter((f) => f.zone === a.zone).every((f) => p.book[f.id])) p.badges[a.zone] ??= at;
-  if (Object.keys(p.book).length === 48) p.legend ??= at;
-  return { id, grams, giant, reward, fresh: !prior, best: !!prior && best };
+  if (Object.keys(p.book).length === fish.length) p.legend ??= at;
+  return { id, grams, giant, reward, shine, fresh: !prior, best: !!prior && best };
 }

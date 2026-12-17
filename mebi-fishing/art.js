@@ -1,4 +1,4 @@
-import { skins, species, signals } from './catalog.js';
+import { skins, species, signals, shines } from './catalog.js';
 const pi = Math.PI,
   sin = Math.sin,
   cos = Math.cos;
@@ -49,14 +49,33 @@ const hues = [
   36, 189, 320, 13, 47, 92, 21, 161, 193, 204, 48, 344, 166, 9, 219, 38, 26, 170, 83, 346, 44, 218, 54, 119,
   19, 190, 57, 155, 217, 333, 2, 277, 209, 180, 201, 187, 226, 208, 191, 239, 194, 260, 189, 300, 57, 209,
   346, 264,
+  187, 310, 87, 194, 234, 27, 334,
+  203, 51, 138, 14, 194, 165, 92,
+  45, 358, 282, 34, 8, 160, 257,
+  51, 174, 211, 235, 105, 14, 342,
+  190, 198, 155, 37, 221, 215, 263,
+  274, 155, 319, 249, 176, 201, 285,
 ];
-function creature(index, x, y, scale, angle = 0) {
+function creature(index, x, y, scale, angle = 0, shine = 0, time = 0) {
   move(x, y, scale, angle);
+  const glow = shines[shine].color;
+  if (shine) {
+    const halo = ctx.createRadialGradient(-8, 0, 8, -8, 0, 54);
+    halo.addColorStop(0, glow);
+    halo.addColorStop(1, glow + '00');
+    ctx.save();
+    ctx.scale(1.55, 1);
+    oval(halo, -8, 0, 54);
+    ctx.restore();
+  }
   const h = hues[index],
     ink = 'hsl(' + h + ' 58% 29%)',
     base = 'hsl(' + h + ' 77% 55%)',
     pale = 'hsl(' + ((h + 24) % 360) + ' 93% 80%)';
-  const body = grad(-30, 30, ink, base, pale, '#fff3d1');
+  let body = grad(-30, 30, ink, base, pale, '#fff3d1');
+  if (shine === 5) body = grad(-26, 26, '#f35b76', '#ff9b3f', '#ffea64', '#53e19d', '#47c9ff', '#5855f5', '#cc68ff');
+  else if (shine === 6) body = grad(-26, 26, '#bb85ff', '#371464', '#08071f', '#6126a9', '#86fff8');
+  else if (shine) body = grad(-26, 26, ink, glow, glow, '#fff');
   const n = index % 8;
   ctx.scale(1, [0.88, 0.77, 1.05, 1, 0.82, 0.68, 0.96, 1.12][n]);
   if ([23, 35, 38, 43, 46, 47].includes(index)) ctx.scale(1, 0.58);
@@ -98,19 +117,29 @@ function creature(index, x, y, scale, angle = 0) {
       oval('#faff79', 45, -32, 6);
     }
   }
+  if (shine) {
+    for (let j = 0; j < 7; j++) {
+      const light = shine === 6 ? '#80ffff' : shine === 5 ? 'hsl(' + j * 51 + ' 100% 63%)' : glow;
+      move(-68 + 21 * j, (j % 2 ? -1 : 1) * (24 + 6 * sin(j * 9)), 0.8 + 0.25 * sin(time * 5 + j * 2));
+      shape(light, 'M0 -13 Q2 -2 11 0 Q2 2 0 13 Q-2 2 -11 0 Q-2 -2 0 -13');
+      shape(shine === 6 ? '#2e094c' : '#fff', 'M0 -8 L2 -2 7 0 2 2 0 8 -2 2 -7 0 -2 -2Z');
+      ctx.restore();
+    }
+  }
   ctx.restore();
 }
 const icons = new Map();
-export function icon(id) {
-  if (!icons.has(id)) {
+export function icon(id, shine = 0) {
+  const key = id + ':' + shine;
+  if (!icons.has(key)) {
     const c = document.createElement('canvas');
     c.width = 380;
     c.height = 220;
     ctx = c.getContext('2d');
-    creature(species[id].i, 215, 110, 2.2);
-    icons.set(id, c.toDataURL());
+    creature(species[id].i, 209, 110, 2.05, 0, shine);
+    icons.set(key, c.toDataURL());
   }
-  return icons.get(id);
+  return icons.get(key);
 }
 const palettes = [
   ['#6bbad2', '#fff1bb', '#74daca', '#148e9e', '#10527a', '#327b71'],
@@ -462,6 +491,8 @@ export function paint(canvas, room, point, now, settings, preview = false) {
         286 - (!settings.reduced ? sin(f * pi) * 55 : 0),
         Math.min(0.78, size / 162),
         -0.4,
+        m.result.shine,
+        settings.reduced ? 0 : t,
       );
     }
     if (settings.signals && m.signal && now - m.signal.at < 2300) {
