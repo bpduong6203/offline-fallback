@@ -111,6 +111,7 @@ export function requiresGameLogin(url) {
   const path = url.pathname;
   return path.startsWith('/__game/') || path.startsWith('/api/monopoly/') || [
     '/mebi-battleship', '/mebi-battleship/',
+    '/mebi-fishing', '/mebi-fishing/',
     '/ty-phu', '/ty-phu/', '/chibi-rush', '/chibi-rush/',
     '/xi-dach', '/xi-dach/', '/tien-len', '/tien-len/', '/uno', '/uno/', '/stickman-fight', '/stickman-fight/',
     '/party-cats', '/party-cats/', '/tower-city', '/tower-city/', '/co-ca-ngua', '/co-ca-ngua/',

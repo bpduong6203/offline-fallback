@@ -1,5 +1,6 @@
 import {policy,advance,customer,overview,totals,pay,lend,transferQuote,preview,points,dateVN,check,BankError} from './bank-engine.js';
 import {quote,validStake} from '../mebi-battleship/rules.js';
+import {fishing} from '../mebi-fishing/service.js';
 export const HUB='mebi-bank:v1';
 const tables=['merit_balance','merit_debt','merit_transactions','merit_reward_cooldowns','merit_fortune','daily_receipts','tea_save','tea_archives','naval_inventory','naval_receipts'];
 const tablePattern=new RegExp('\\b('+tables.join('|')+')\\b','g');
@@ -385,6 +386,20 @@ export async function hub(profile,request,Profile){
  }
  const id=one(sql,'SELECT id FROM bank_users WHERE source=?',source)?.id;
  check(id,'Chưa đồng bộ ví.');
+ if(path==='/bank/fishing'){
+  const wallet={
+   balance:owner=>balance(sql,owner),
+   change(owner,delta,kind,ref){
+    const before=balance(sql,owner);
+    check(before+delta>=0,'Không đủ Công Đức.');
+    scoped(storage,owner).sql.exec('INSERT INTO merit_transactions(transaction_id,delta) VALUES(?,?)',ref,delta);
+    setBalance(sql,owner,before+delta);
+    gameChange({bank:{sql,id:owner}},delta,kind,Math.max(0,delta),null,ref);
+    return balance(sql,owner)-before;
+   }
+  };
+  return reply(storage.transactionSync(()=>fishing(sql,id,body,Date.now(),wallet)));
+ }
  if(path.startsWith('/bank/')){
   const action=path.slice(6);
   const run=()=>perform(sql,id,action,body,now);

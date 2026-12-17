@@ -12,6 +12,19 @@ const source=(await readFile(entry,'utf8'))
   .replace(/from '(\.\/[^']+)'/g,(_,relative)=>`from '${new URL(relative,entry).href}'`);
 const worker=(await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)).default;
 
+test('Mebi Fishing page, chat, auth and API guard',async()=>{
+ const path='https://example.test/mebi-fishing';
+ const html=await (await worker.fetch(new Request(path))).text();
+ assert.ok(html.includes('Mebi Fishing')&&html.includes('src="/shared-chat.js"'));
+ assert.equal((await worker.fetch(new Request(path),{HOME_SESSION_SECRET:'required'})).status,302);
+ assert.equal((await worker.fetch(new Request(path,{method:'POST'}))).status,405);
+ const api='https://example.test/__game/mebi-fishing/api';
+ const request=origin=>new Request(api,{method:'POST',headers:{'content-type':'application/json',origin}});
+ assert.equal((await worker.fetch(request('https://other.test'))).status,403);
+ assert.equal((await worker.fetch(request('https://example.test'))).status,503);
+ assert.equal((await worker.fetch(request('https://example.test'),{HOME_SESSION_SECRET:'required'})).status,401);
+});
+
 test('MebiBattleShip page, chat, auth and API guard',async()=>{
  const path='https://example.test/mebi-battleship';
  const html=await (await worker.fetch(new Request(path))).text();

@@ -1,0 +1,255 @@
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { localServer } from './local-server.mjs';
+const app = localServer(() => '<p>Local games</p>');
+await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
+const profile = await mkdtemp(path.join(tmpdir(), 'fishing-check-'));
+const chrome = spawn(
+  process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  [
+    '--headless',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--disable-gpu',
+    '--no-first-run',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profile}`,
+    'about:blank',
+  ],
+  { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] },
+);
+let socket;
+const errors = [];
+try {
+  work: {
+    const endpoint = await new Promise((resolve, reject) => {
+      let text = '';
+      const t = setTimeout(() => reject(Error('Chrome startup timeout')), 15000);
+      chrome.on('error', reject);
+      chrome.stderr.on('data', (d) => {
+        text += d;
+        const m = text.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(t);
+          resolve(m[1]);
+        }
+      });
+    });
+    const pages = await fetch(`http://127.0.0.1:${new URL(endpoint).port}/json`).then((r) => r.json());
+    socket = new WebSocket(pages.find((p) => p.type === 'page').webSocketDebuggerUrl);
+    await new Promise((r) => socket.addEventListener('open', r, { once: true }));
+    let seq = 0;
+    const pending = new Map();
+    socket.addEventListener('message', (event) => {
+      const m = JSON.parse(event.data);
+      if (m.id) {
+        const p = pending.get(m.id);
+        if (!p) return;
+        pending.delete(m.id);
+        if (m.error) p.reject(m.error);
+        else p.resolve(m.result);
+      }
+      if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails);
+    });
+    const cdp = (method, params = {}) =>
+      new Promise((resolve, reject) => {
+        const id = ++seq,
+          t = setTimeout(() => reject(Error('CDP timeout: ' + method)), 10000);
+        pending.set(id, {
+          resolve: (r) => {
+            clearTimeout(t);
+            resolve(r);
+          },
+          reject: (e) => {
+            clearTimeout(t);
+            reject(e);
+          },
+        });
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    const evaluate = async (expression) => {
+      const out = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (out.exceptionDetails) throw Error(JSON.stringify(out.exceptionDetails));
+      return out.result.value;
+    };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function until(expression, label) {
+      for (let i = 0; i < 120; i++) {
+        if (await evaluate(expression)) return;
+        await wait(100);
+      }
+      throw Error('Not ready: ' + label + '\n' + (await evaluate('document.body.innerText')));
+    }
+    const click = async (selector) => {
+      assert(await evaluate(`!!document.querySelector(${JSON.stringify(selector)})`), selector);
+      await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+      await wait(130);
+    };
+    await cdp('Runtime.enable');
+    await cdp('Page.enable');
+    await cdp('Emulation.setDeviceMetricsOverride', {
+      width: 1366,
+      height: 768,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await cdp('Page.navigate', { url: `http://127.0.0.1:${app.server.address().port}/mebi-fishing` });
+
+    const op = (name) => click('[data-op="' + name + '"]');
+    async function layouts(stage) {
+      for (const [width, height] of [
+        [1440, 900],
+        [768, 1024],
+        [390, 844],
+        [360, 800],
+      ]) {
+        await cdp('Emulation.setDeviceMetricsOverride', {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: width < 500,
+        });
+        await wait(70);
+        assert(await evaluate('document.documentElement.scrollWidth<=innerWidth'), stage + width);
+        if (width === 360 || width === 1440)
+          await writeFile(
+            new URL(`../dist/fishing-${stage}-${width}.png`, import.meta.url),
+            Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+          );
+      }
+    }
+
+    await until("!!document.querySelector('[data-op=solo]')", 'port');
+    await layouts('port');
+    await op('solo');
+    await until("!!document.querySelector('#action')", 'solo');
+    await layouts('room');
+    await op('skip');
+    const action = () => evaluate("document.querySelector('#action').textContent");
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
+    const { x, y } = await evaluate(
+      "(()=>{const r=document.querySelector('#action').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()",
+    );
+    assert(y < 800);
+    await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await until("document.querySelector('#action').textContent==='GIẬT!'", 'bite');
+    const space = (type) => cdp('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space' });
+    await space('keyDown');
+    await space('keyUp');
+    await until("document.querySelector('#action').textContent==='Giữ để kéo'", 'hook');
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await wait(2400);
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    await wait(1150);
+    await op('toggle');
+    await until("!!document.querySelector('#result img')", 'catch');
+    assert.match(await evaluate("document.querySelector('#wallet').textContent"), /2 Công Đức/);
+    assert.match(await evaluate("document.querySelector('#bait').textContent"), /49/);
+    await click('#result button');
+    await until("!!document.querySelector('.tank img')", 'aquarium');
+    await op('close');
+    await op('shop');
+    await op('buy:BAIT:0:1');
+    await op('pay');
+    await op('choose:0');
+    await op('book');
+    assert.match(await evaluate("document.querySelector('dialog h2').textContent"), /1\/48/);
+    await op('close');
+    await op('rods');
+    await op('try:3');
+    await wait(200);
+    await op('close');
+    await op('leave');
+    await op('exit');
+    await op('home');
+    await op('create');
+    await op('host');
+    await until("!!document.querySelector('#roomTitle b')", 'create');
+    const code = await evaluate("document.querySelector('#roomTitle b').textContent.slice(-6)");
+    const browser = new WebSocket(endpoint);
+    await new Promise((resolve) => browser.addEventListener('open', resolve, { once: true }));
+    function call(method, params = {}, sessionId) {
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        const timer = setTimeout(() => reject(Error(method)), 10000);
+        const handler = (event) => {
+          const data = JSON.parse(event.data);
+          if (data.id !== id) return;
+          clearTimeout(timer);
+          browser.removeEventListener('message', handler);
+          if (data.error) reject(Error(data.error.message));
+          else resolve(data.result);
+        };
+        browser.addEventListener('message', handler);
+        browser.send(JSON.stringify({ method, id, params, sessionId }));
+      });
+    }
+
+    const guests = [];
+    for (let i = 0; i < 3; i++) {
+      const { browserContextId } = await call('Target.createBrowserContext', { disposeOnDetach: true });
+      const { targetId } = await call('Target.createTarget', { url: 'about:blank', browserContextId });
+      const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
+      const other = async (expression) => {
+        const out = await call(
+          'Runtime.evaluate',
+          { expression, returnByValue: true, awaitPromise: true },
+          sessionId,
+        );
+        if (out.exceptionDetails) throw Error(out.exceptionDetails.exception.description);
+        return out.result.value;
+      };
+      await call(
+        'Page.navigate',
+        { url: 'http://127.0.0.1:' + app.server.address().port + '/mebi-fishing?room=' + code },
+        sessionId,
+      );
+      async function guest(name) {
+        const selector = JSON.stringify('[data-op="' + name + '"]');
+        for (let i = 0; i < 100; i++) {
+          if (await other('!!document.querySelector(' + selector + ')')) {
+            await other('document.querySelector(' + selector + ').click()');
+            await wait(160);
+            return;
+          }
+          await wait(80);
+        }
+        throw Error('Guest: ' + name);
+      }
+
+      await guest('join');
+      guests.push({ browserContextId, other });
+    }
+    await until("document.querySelectorAll('#players button').length===4", 'four seats');
+    await layouts('group');
+    await Promise.all(
+      [evaluate, ...guests.map((x) => x.other)].map((run) =>
+        run("document.querySelector('#action').click()"),
+      ),
+    );
+    await wait(1200);
+    for (const run of [evaluate, ...guests.map((x) => x.other)])
+      assert.match(await run("document.querySelector('#action').textContent"), /Thu cần/);
+    await click('#action');
+    for (const guest of guests)
+      await call('Target.disposeBrowserContext', { browserContextId: guest.browserContextId });
+    browser.close();
+    assert.deepEqual(errors, []);
+    console.log('Mebi Fishing browser OK');
+  }
+} finally {
+  socket?.close();
+  chrome.kill();
+  await app.close();
+  await new Promise((r) => setTimeout(r, 300));
+  const absolute = path.resolve(profile);
+  if (
+    absolute.startsWith(path.resolve(tmpdir()) + path.sep) &&
+    path.basename(absolute).startsWith('fishing-check-')
+  )
+    await rm(absolute, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}

@@ -3,6 +3,8 @@ import {localMerit} from './local-merit.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {Harbor,navalApi} from '../mebi-battleship/server.js';
 import {buildBattleShip} from './build-battleship.mjs';
+import {buildFishing} from './build-fishing.mjs';
+import {fishingApi} from '../mebi-fishing/api.js';
 import {bankApi} from '../src/bank-api.js';
 import {handleTeaRequest} from '../src/tea-api.js';
 import {MERIT_CLIENT_SCRIPT,handleMeritRequest,getMeritIdentity} from '../src/mebi-merit-api.js';
@@ -27,13 +29,14 @@ export function localXiDach(){
   const timer=setInterval(()=>{for(const service of rooms.values())service.tick().catch(console.error);},100);
   return {
     async http(req,res){const path=req.url?.split('?')[0];
-      if(path==='/__game/mebi-battleship/api'){
+      if(path==='/__game/mebi-fishing/api'||path==='/__game/mebi-battleship/api'){
         let body='';for await(const chunk of req)body+=chunk;
-        const result=await navalApi(new Request('http://'+req.headers.host+req.url,{method:req.method,headers:req.headers,...(req.method==='POST'?{body}:{})}),merit,harbor);
+        const api=path==='/__game/mebi-fishing/api'?fishingApi:navalApi;
+        const result=await api(new Request('http://'+req.headers.host+req.url,{method:req.method,headers:req.headers,...(req.method==='POST'?{body}:{})}),merit,harbor);
         res.writeHead(result.status,Object.fromEntries(result.headers));res.end(await result.text());return true;
       }
-      if(['/mebi-battleship','/mebi-battleship/','/__game/mebi-battleship'].includes(path)){
-        const html=await buildBattleShip();
+      if(/^\/(?:__game\/)?mebi-(battleship|fishing)\/?$/.test(path)){
+        const html=await (path.includes('fishing')?buildFishing():buildBattleShip());
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html);return true;
       }
       if(path.startsWith('/api/bank/')||/^\/mebi-bank(?:\/admin)?\/?$/.test(path)){

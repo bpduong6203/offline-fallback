@@ -9,6 +9,7 @@ import {buildSnake} from './build-snake.mjs';
 import {buildMonopoly} from './build-monopoly.mjs';
 import {buildTea} from './build-tea.mjs';
 import {buildBattleShip} from './build-battleship.mjs';
+import {buildFishing} from './build-fishing.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 export async function build(){
   const seen=new Set(),modules=[];
@@ -41,6 +42,7 @@ export async function build(){
   await buildSnake();
   await buildTea();
   await buildBattleShip();
+  await buildFishing();
   try {
     let tc = '';
     try { tc = await readFile(path.join(root, 'Tower City.html'), 'utf8'); } catch {}

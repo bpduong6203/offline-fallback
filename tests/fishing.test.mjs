@@ -1,0 +1,357 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { fishing } from '../mebi-fishing/service.js';
+import { advance, cast, hook, migration, roll, step, record } from '../mebi-fishing/engine.js';
+import { config, baits, rods, fish, skins } from '../mebi-fishing/catalog.js';
+import { localMerit } from '../scripts/local-merit.mjs';
+import { fishingApi } from '../mebi-fishing/api.js';
+import { HUB } from '../src/bank-store.js';
+
+function setup(t) {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const sql = {
+    exec(q, ...args) {
+      if (!args.length && !q.startsWith('SELECT')) {
+        db.exec(q);
+        return;
+      }
+      const rows = db.prepare(q).all(...args);
+      return { toArray: () => rows };
+    },
+  };
+  db.exec('CREATE TABLE wallet(id TEXT PRIMARY KEY,n INTEGER)');
+  const wallet = {
+    balance: (id) => db.prepare('SELECT n FROM wallet WHERE id=?').get(id)?.n || 0,
+    change(id, delta) {
+      const n = wallet.balance(id) + delta;
+      if (n < 0) throw Error('Insufficient');
+      db.prepare('INSERT OR REPLACE INTO wallet VALUES(?,?)').run(id, n);
+      return delta;
+    },
+  };
+  let time = 1000000;
+  const client = (id, tab = 'main') => {
+    let seat;
+    return (op, b = {}) => {
+      db.exec('BEGIN');
+      try {
+        const out = fishing(sql, id, { op, tab, seat, key: crypto.randomUUID(), ...b }, time, wallet);
+        seat = out.room?.me;
+        db.exec('COMMIT');
+        return out;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    };
+  };
+  return { client, db, wallet, go: (ms) => (time += ms), time: () => time };
+}
+const room = { title: 'Hồ nhà', zone: 0, size: 4, public: true };
+const point = [0.2, 0.4];
+function changeCast(db, code, id, change) {
+  const data = JSON.parse(db.prepare('SELECT data FROM fish_rooms WHERE code=?').get(code).data);
+  change(data.people.find((m) => m.id === id).cast);
+  db.prepare('UPDATE fish_rooms SET data=? WHERE code=?').run(JSON.stringify(data), code);
+}
+test('rooms of each size admit only one player per remaining seat', (t) => {
+  const { client } = setup(t);
+  for (const size of [1, 2, 3, 4]) {
+    const host = client('host' + size);
+    const code = host('create', { ...room, size }).room.code;
+    for (let i = 1; i < size; i++) client(code + i)('join', { code, zone: 0 });
+    assert.throws(() => client('extra')('join', { code, zone: 0 }), /đầy/);
+    const { people } = host('poll').room;
+    assert.equal(new Set(people.map((m) => m.key)).size, size);
+    assert.equal(host('challenge').room.task.goal, size * 3);
+  }
+});
+
+test('lighthouse requires every starting angler and excludes late joiners', (t) => {
+  const { client, db, go, time } = setup(t),
+    a = client('a'),
+    b = client('b'),
+    late = client('late');
+  const code = a('create', room).room.code;
+  b('join', { code, zone: 0 });
+  assert.equal(a('challenge').room.task.goal, 6);
+  late('join', { code, zone: 0 });
+  function land(id, send) {
+    send('cast', { point });
+    go(600);
+    send('poll');
+    changeCast(db, code, id, (cast) => {
+      hook(cast, time());
+      Object.assign(cast, { p: 99.99, held: true, input: time() });
+    });
+    go(50);
+    const result = send('poll');
+    go(1501);
+    a('poll');
+    b('poll');
+    return result.room.task;
+  }
+  for (let n = 0; n < 6; n++) {
+    const task = land('a', a);
+    assert.equal(task.progress, n + 1);
+    assert.ok(!task.done);
+  }
+  const task = land('b', b);
+  assert.ok(task.done);
+  assert.equal(a('poll').profile.frame, task.done);
+  assert.equal(b('poll').profile.record, task.done - task.start);
+  assert.ok(!late('poll').profile.frame);
+});
+test('invalid cast after splash refunds the consumed bait exactly once', (t) => {
+  const { client, db, go, wallet } = setup(t),
+    a = client('a');
+  const code = a('create', room).room.code;
+  a('cast', { point });
+  go(600);
+  assert.equal(a('poll').profile.stock[0], 49);
+  changeCast(db, code, 'a', (cast) => (cast.fish = null));
+  go(50);
+  assert.equal(a('poll').profile.last.reason, 'fault');
+  assert.equal(a('poll').profile.stock[0], 50);
+  assert.equal(wallet.balance('a'), 0);
+});
+const player = (s) => s.room.people.find((x) => x.key === s.room.me);
+test('fish catalog, bait distribution, migration windows and weight extremes', () => {
+  assert.equal(fish.length, 48);
+  assert.equal(new Set(fish.map((f) => f.name)).size, 48);
+  assert.equal(rods.length, 10);
+  assert.equal(skins.length, 13);
+  for (let z = 0; z < 6; z++) {
+    assert.deepEqual(
+      fish.filter((f) => f.zone === z).map((f) => f.rank),
+      [0, 0, 0, 1, 1, 2, 3, 4],
+    );
+    assert.equal(migration(z, 90000), null);
+    assert.deepEqual(migration(z, 0), migration(z, 89999));
+  }
+  let seed = 17;
+  const rng = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (const [i, b] of baits.entries()) {
+    assert.equal(
+      b.odds.reduce((a, b) => a + b),
+      100,
+    );
+    const counts = [0, 0, 0, 0, 0];
+    for (let j = 0; j < 25000; j++) counts[roll(0, i, 100000, false, rng).rank]++;
+    counts.forEach((n, k) => assert.ok(Math.abs(n / 250 - b.odds[k]) < 1.1));
+  }
+  assert.equal(roll(0, 0, 0, false, () => 0).grams, 50);
+  assert.equal(roll(5, 0, 0, false, () => 0.9999999999).grams, 150000);
+  const swarm = new Array(3).fill(0);
+  for (let i = 0; i < 10000; i++) swarm[+roll(0, 0, 0, true, rng).id.slice(1) - 1]++;
+  assert.ok(Math.abs(swarm[0] - 6000) < 200);
+});
+test('fixed 50ms simulation and safe manual level-one play for every rarity', () => {
+  for (let i = 0; i < 5; i++) {
+    const a = { rod: rods[0], strain: config.strain[i], pull: config.pull[i] };
+    hook(a, 0);
+    let reason;
+    while (!reason) {
+      a.held = a.t < 65 && !(a.steps % 80 >= 57 && a.steps % 80 <= 79);
+      reason = step(a);
+    }
+    assert.equal(reason, 'landed');
+  }
+  const a = { rod: rods[0], strain: 11, pull: 20 };
+  hook(a, 0);
+  Object.assign(a, { held: true, t: 100, high: 11, p: 99.99 });
+  assert.equal(step(a), 'broken');
+  hook(a, 0);
+  Object.assign(a, { low: 29, t: 0 });
+  assert.equal(step(a), 'loose');
+  hook(a, 0);
+  Object.assign(a, { steps: 899 });
+  assert.equal(step(a), 'timeout');
+  hook(a, 0);
+  Object.assign(a, { held: true, steps: 899, p: 99 });
+  assert.equal(step(a), 'landed');
+  hook(a, 0);
+  a.held = true;
+  a.input = 0;
+  advance(a, {}, 550);
+  assert.equal(a.held, false);
+});
+test('starter is unique across tabs, early cancel, last bait, refills and command retries', (t) => {
+  const { client, go, wallet } = setup(t),
+    a = client('a'),
+    alt = client('a', 'alt');
+  assert.deepEqual(a('home').profile.stock, [50, 0, 0, 0]);
+  assert.equal(alt('home').profile.stock[0], 50);
+  a('create', room);
+  const initial = player(a('cast', { point }));
+  assert.throws(() => a('cast', { point }));
+  go(599);
+  assert.equal(a('cancel', { cast: initial.castKey }).profile.stock[0], 50);
+  go(1600);
+  for (let i = 0; i < 50; i++) {
+    const m = player(a('cast', { point }));
+    assert.equal(m.phase, 'CASTING');
+    go(600);
+    assert.equal(a('poll').profile.stock[0], 49 - i);
+    assert.equal(a('cancel', { cast: m.castKey }).profile.stock[0], 49 - i);
+    go(1600);
+  }
+  assert.throws(() => a('cast', { point }), /BAIT_EMPTY/);
+  a('leave');
+  go(86400000);
+  alt('create', room);
+  assert.equal(alt('home').profile.stock[0], 0);
+  const buy = { kind: 'BAIT', item: 0, qty: 1, version: 1, key: 'request-a' };
+  assert.throws(() => alt('buy', buy));
+  wallet.change('a', 1);
+  assert.equal(alt('buy', buy).balance, 0);
+  assert.equal(alt('buy', buy).profile.stock[0], 1);
+  assert.throws(() => alt('buy', { ...buy, qty: 10 }), /đã được dùng/);
+  alt('cast', { point });
+  go(610);
+  assert.equal(alt('poll').profile.stock[0], 0);
+});
+
+test('disconnect 10/20/65 seconds, tab handoff, seat limits, privacy and host migration', (t) => {
+  const { client, go } = setup(t),
+    a = client('a'),
+    b = client('b'),
+    alt = client('a', 'other');
+  const listing = a('create', room).room;
+  const join = { code: listing.code, zone: 0 };
+  b('join', join);
+  client('c')('join', join);
+  client('d')('join', join);
+  assert.throws(() => client('e')('join', join), /đầy/);
+  assert.throws(() => a('capacity', { size: 3 }));
+  a('cast', { point });
+  go(800);
+  const state = b('poll').room.people[0];
+  assert.equal(state.phase, 'WAITING');
+  for (const field of ['castKey', 'fish', 'stock', 'grams', 'id', 'balance', 'bite'])
+    assert.ok(!(field in state));
+  go(10000);
+  const recovered = alt('resume');
+  assert.equal(recovered.profile.stock[0], 49);
+  assert.equal(player(recovered).phase, 'WAITING');
+  assert.equal(a('poll').room.watch, true);
+  assert.throws(() => a('leave'), /chỉ được xem/);
+  go(20000);
+  assert.equal(player(alt('poll')).result.reason, 'lost');
+  b('poll');
+  for (let i = 0; i < 33; i++) {
+    go(2000);
+    b('poll');
+  }
+  const last = b('poll').room;
+  assert.equal(last.owner, true);
+  assert.equal(last.people.length, 1);
+  assert.equal(alt('resume').room, null);
+  b('leave');
+  assert.throws(() => client('e')('preview', join), /đã đóng/);
+});
+test('majority freezes new casts, waits for old ones, preserves event and avoids late contributions', (t) => {
+  const { client } = setup(t),
+    a = client('a'),
+    b = client('b'),
+    d = client('d');
+  const code = a('create', room).room.code;
+  b('join', { code, zone: 0 });
+  a('challenge');
+  d('join', { code, zone: 0 });
+  const m = player(a('cast', { point }));
+  const v = a('zone', { zone: 2 }).room.vote;
+  assert.equal(v.need, 2);
+  const switched = b('vote', { vote: v.key, yes: true }).room;
+  assert.equal(switched.next, 2);
+  assert.throws(() => d('cast', { point }));
+  const result = a('cancel', { cast: m.castKey }).room;
+  assert.equal(result.zone, 2);
+  assert.equal(result.task.goal, 6);
+  assert.equal(result.people[2].count, undefined);
+});
+test('record ties, regional badges and all species', () => {
+  const p = { book: {}, badges: {} };
+  for (const f of fish) {
+    const a = { zone: f.zone, skin: 0, fish: { id: f.id, grams: f.max } };
+    record(p, a, 10);
+    record(p, { ...a, skin: 2 }, 12);
+    assert.equal(p.book[f.id].skin, 0);
+    assert.equal(p.book[f.id].count, 2);
+  }
+  assert.equal(Object.keys(p.badges).length, 6);
+  assert.equal(p.legend, 10);
+});
+test('catch on final input, retry after rollback, shared balance, aquarium, rod and skin purchase', async (t) => {
+  const env = localMerit();
+  t.after(() => env.close());
+  let cookie = '',
+    seat;
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const call = async (op, fields = {}) => {
+    const req = new Request('https://game.test/__game/mebi-fishing/api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ tab: 'tab-test', key: crypto.randomUUID(), seat, op, ...fields }),
+    });
+    const res = await fishingApi(req, env);
+    cookie = res.headers.get('set-cookie')?.split(';')[0] || cookie;
+    const data = await res.json();
+    if (!res.ok) throw Error(data.error);
+    seat = data.room?.me;
+    return data;
+  };
+  await call('home');
+  await call('create', room);
+  const sql = env.MERIT.get(HUB).ctx.storage.sql;
+  const castId = player(await call('cast', { point })).castKey;
+  let state;
+  do {
+    now += 250;
+    state = player(await call('poll'));
+  } while (state.phase === 'CASTING' || state.phase === 'WAITING');
+  assert.equal(state.phase, 'BITE');
+  await call('hook', { cast: castId });
+  let seq = 0;
+  const input = () => call('input', { cast: castId, held: true, seq: ++seq });
+  for (let i = 0; i < 10; i++) {
+    await input();
+    now += 250;
+  }
+  await call('input', { cast: castId, held: false, seq: ++seq });
+  now += 1000;
+  for (let i = 0; i < 9; i++) {
+    await input();
+    now += 250;
+  }
+  sql.exec(
+    "CREATE TRIGGER reject_wallet BEFORE INSERT ON bank_log WHEN NEW.kind='FISHING_CATCH_REWARD' BEGIN SELECT RAISE(ABORT,'failure');END;",
+  );
+  await assert.rejects(input);
+  sql.exec('DROP TRIGGER reject_wallet');
+  const out = await input(),
+    caught = player(out).result;
+  assert.equal(out.balance, 2);
+  assert.equal(out.profile.stock[0], 49);
+  assert.equal(caught.reason, 'landed');
+  assert.equal((await input()).balance, 2);
+  assert.equal((await call('tank', { ids: [caught.id] })).balance, 2);
+  await assert.rejects(call('tank', { ids: ['F48'] }));
+  const buy = { version: 1, kind: 'BAIT', item: 0, qty: 1, key: crypto.randomUUID(), price: 0 };
+  assert.equal((await call('buy', buy)).balance, 1);
+  assert.equal((await call('buy', buy)).balance, 1);
+  const rows = sql.exec("SELECT * FROM bank_log WHERE kind='FISHING_CATCH_REWARD'").toArray();
+  assert.equal(rows.length, 1);
+  const account = rows[0].owner;
+  sql.exec('UPDATE w' + account + '_merit_balance SET balance=10000');
+  for (let i = 1; i < 10; i++)
+    assert.equal((await call('buy', { kind: 'ROD', item: i, version: 1 })).profile.level, i + 1);
+  await assert.rejects(call('buy', { kind: 'ROD', item: 10, version: 1 }));
+  const skin = { kind: 'SKIN', item: 1, version: 1 };
+  const purchases = await Promise.allSettled([call('buy', skin), call('buy', skin)]);
+  assert.equal(purchases.filter((x) => x.status === 'fulfilled').length, 1);
+  assert.equal((await call('skin', { item: 1 })).profile.skin, 1);
+});
