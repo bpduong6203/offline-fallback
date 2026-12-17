@@ -151,6 +151,21 @@ try {
     await until("document.querySelector('#action').textContent==='Giữ để nâng'", 'hook');
     await space('keyUp');
     await layouts('reel');
+    // Force older polls to arrive after input acknowledgements during the solo reel.
+    await evaluate(`(()=>{
+      const original = window.fetch;
+      window.restoreFetch = () => { window.fetch = original; };
+      window.latePolls = 0;
+      window.fetch = async (url, options) => {
+        const response = await original(url, options);
+        if (options?.body && String(url).includes('mebi-fishing/api')) {
+          const poll = JSON.parse(options.body).op === 'poll';
+          if (poll) window.latePolls++;
+          await new Promise(resolve => setTimeout(resolve, poll ? 150 : 50));
+        }
+        return response;
+      };
+    })()`);
     const pos = await evaluate(
       "(()=>{const r=document.querySelector('.glass').getBoundingClientRect();return {x:r.x+20,y:r.y+60}})()",
     );
@@ -170,7 +185,11 @@ try {
     for (let i = 0; i < 350; i++) {
       const view = await evaluate(`(()=>{const c=document.querySelector('#column');
         if(c.hidden)return null;
-        return ['--y','--f'].map(k=>1-parseFloat(c.style.getPropertyValue(k))/100)})()`);
+        const glass=c.querySelector('.glass').getBoundingClientRect();
+        return ['.band','svg'].map(k=>{
+          const rect=c.querySelector(k).getBoundingClientRect();
+          return 1-(rect.top+rect.height/2-glass.top)/glass.height;
+        })})()`);
       if (!view) break;
       const now = Date.now(),
         speed = ((view[0] - prev) * 1000) / Math.max(1, now - prevTime);
@@ -183,6 +202,8 @@ try {
     }
     await space('keyUp');
     await until("!!document.querySelector('#result img')", 'catch');
+    await evaluate('window.restoreFetch()');
+    assert(await evaluate('window.latePolls > 0'));
     const earned = await evaluate("document.querySelector('#wallet').textContent");
     assert.match(earned, /\b(4|8|12|16|20|32|48) Công Đức/);
     assert.match(await evaluate("document.querySelector('#bait').textContent"), /49/);

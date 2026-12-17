@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fish, rods, requiredLevel } from '../mebi-fishing/catalog.js';
 import { advance, hook, resume, snapshot } from '../mebi-fishing/engine.js';
+import { predictEdge, sampleReel, syncReel } from '../mebi-fishing/column.js';
 import { contains, lift, initialReel, startReel, reelStep, inputEdge } from '../mebi-fishing/reeling.js';
 
 function hooked() {
@@ -17,6 +18,45 @@ function hooked() {
   hook(a, 0);
   return a;
 }
+
+test('local band moves immediately, without waiting for a poll, at 30/60/120 Hz', () => {
+  for (const hz of [30, 60, 120]) {
+    const a = hooked();
+    const s = snapshot(a, 800, true).reelSnapshot;
+    syncReel(null);
+    syncReel({ ...s, vf: 0.2 }, 800, () => {}, 0);
+    const edges = predictEdge(true, 1, 0);
+    assert.equal(edges[0].tick, 0);
+    let last = s.y;
+    for (let frame = 1; frame <= hz / 10; frame++) {
+      const { y } = sampleReel(frame * 1000 / hz);
+      assert.ok(y > last);
+      last = y;
+    }
+    const expected = { ...s };
+    for (let i = 0; i < 6; i++) lift(expected, true);
+    assert.ok(Math.abs(last - expected.y) < 1e-8);
+    assert.ok(sampleReel(230).f > sampleReel(170).f);
+    assert.deepEqual(predictEdge(false, 2, 240).map(e => e.seq), [1, 2]);
+  }
+});
+
+test('network corrections preserve the current frame, settle and reset on reconnect', () => {
+  const a = hooked();
+  const s = snapshot(a, 800, true).reelSnapshot;
+  syncReel(null);
+  syncReel(s, 800, () => {}, 100);
+  predictEdge(true, 1, 100);
+  const before = sampleReel(250);
+  syncReel({ ...s, ackSeq: 1, tick: 6, y: 0.32, f: 0.4, p: 45 }, 900, () => {}, 250);
+  const after = sampleReel(250);
+  for (const k of ['y', 'f', 'p']) assert.ok(Math.abs(before[k] - after[k]) < 1e-8);
+  assert.deepEqual(predictEdge(false, 2, 251).map(e => e.seq), [2]);
+  assert.ok(Math.abs(sampleReel(750).f - 0.4) < 0.001);
+  syncReel({ ...s, ready: 10800 }, 10800, () => {}, 10100);
+  assert.equal(sampleReel(10100).y, s.y);
+  assert.deepEqual(predictEdge(true, 3, 10100).map(e => e.seq), [3]);
+});
 test('lift inertia, bounce, exact hitbox, top and bottom limits', () => {
   const s = initialReel('F01', 0, 0.24, 10);
   s.y = 0.5;

@@ -416,10 +416,11 @@ export function pointAt(canvas, room, e) {
 }
 export function paint(canvas, room, point, now, settings, preview = false) {
   const { w, h } = dimensions(canvas);
-  const ratio = Math.min(2, devicePixelRatio);
-  if (canvas.width !== Math.round(w * ratio) || canvas.height !== h * ratio) {
+  const reeling = room?.people.some((m) => m.key === room.me && m.reelSnapshot);
+  const ratio = Math.min(reeling ? 1.25 : 2, devicePixelRatio);
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
     canvas.width = Math.round(w * ratio);
-    canvas.height = h * ratio;
+    canvas.height = Math.round(h * ratio);
   }
   ctx = canvas.getContext('2d');
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);

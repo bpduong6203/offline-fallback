@@ -108,16 +108,18 @@ function open(title, body, wide = false) {
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
 }
-let batch;
+let latestReelTime = 0;
 function send(op, fields = {}) {
   const seat = me?.key;
+  const reel = (op === 'poll' || fields.edges) && me?.reelSnapshot;
+  const immediate = fields.edges && queued < 3;
   queued++;
   async function execute() {
-    if (fields === batch) batch = null;
     if (fields.edges && (fields.cast !== me?.castKey || fields.ready !== me?.reelSnapshot?.ready)) return;
     const body = JSON.stringify({ key: uid(), op, tab, seat, ...fields });
     for (let pass = 0; pass < 2; pass++) {
       let result, data;
+      const sent = performance.now();
       try {
         result = await fetch('/__game/mebi-fishing/api', {
           method: 'POST',
@@ -130,6 +132,8 @@ function send(op, fields = {}) {
         if (!pass) continue;
         throw Error('Mất kết nối. Hãy thử lại.');
       }
+      // A slow poll can arrive after an input or even after the final result.
+      if (reel && (me?.castKey !== reel.castId || me.reelSnapshot?.ready !== reel.ready)) return;
       if (!result.ok) {
         if (result.status >= 500 && !pass) continue;
         if (result.status >= 500 && me?.phase === 'REELING')
@@ -140,13 +144,17 @@ function send(op, fields = {}) {
             : data.error || 'Không thể đồng bộ',
         );
       }
+      const incoming = data.room?.people.find((x) => x.key === data.room.me);
+      if (reel && (data.now < latestReelTime || incoming?.reelSnapshot?.ackSeq < me.reelSnapshot.ackSeq)) return;
+      latestReelTime = data.now;
       const previous = me;
       offset = data.now - Date.now();
       p = data.profile;
       r = data.room;
       balance = data.balance;
-      me = r?.people.find((x) => x.key === r.me);
-      syncReel(r?.watch ? null : me?.reelSnapshot, data.now, beep);
+      me = incoming;
+      const received = performance.now();
+      syncReel(r?.watch ? null : me?.reelSnapshot, data.now, beep, received, received - sent);
       if (me?.reelSnapshot && previous?.reelSnapshot?.ready !== me.reelSnapshot.ready) {
         held = false;
         toggled = false;
@@ -189,8 +197,10 @@ function send(op, fields = {}) {
       return data;
     }
   }
-  const job = queue.then(execute).finally(() => queued--);
-  queue = job.catch(() => {});
+  // Input packets include unacknowledged edges, so they can safely overtake a poll.
+  const job = (immediate ? execute() : queue.then(execute)).finally(() => queued--);
+  const settled = job.catch(() => {});
+  queue = immediate ? Promise.all([queue, settled]).then(() => {}) : settled;
   return job;
 }
 async function safe(fn) {
@@ -353,7 +363,7 @@ function update() {
     const lanes = r.size % 2 ? r.size : r.size + 1;
     const pos = 50 + ((me.point[0] - 0.5) * 86) / lanes;
     $('#column').style.setProperty('--anchor', pos + (pos > 50 ? -17 : 17) + '%');
-    drawColumn($('#column'), clock());
+    drawColumn($('#column'));
   }
   $('#meters').hidden = !reel;
   if (reel) {
@@ -463,18 +473,11 @@ function control(value) {
   if (stage !== 'room' || r.watch || me.phase !== 'REELING') return;
   held = value;
   const seq = ++inputSeq;
-  const tick = predictEdge(value, seq, clock());
+  const edges = predictEdge(value, seq);
   if (me.reelSnapshot) $('#action').textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
   if (!me.reelSnapshot) return safe(() => send('input', { cast: me.castKey, seq, held: value }));
-  const edge = { seq, held: value, tick };
   const ready = me.reelSnapshot.ready;
-  if (batch && batch.cast === me.castKey && batch.ready === ready && batch.edges.length < 12) {
-    batch.edges.push(edge);
-  } else {
-    batch = { cast: me.castKey, ready, edges: [edge] };
-    const packet = batch;
-    safe(() => send('input', packet));
-  }
+  safe(() => send('input', { cast: me.castKey, ready, edges }));
 }
 function release() {
   if (held && !toggled) control(false);
@@ -847,8 +850,8 @@ setInterval(() => {
 let frame = 0;
 function draw(ms) {
   requestAnimationFrame(draw);
-  if (me?.reelSnapshot) drawColumn($('#column'), clock());
-  if (!p || ms - frame < (p.settings.reduced ? 100 : 32)) return;
+  if (me?.reelSnapshot) drawColumn($('#column'));
+  if (!p || ms - frame < (p.settings.reduced ? 100 : me?.reelSnapshot ? 48 : 32)) return;
   frame = ms;
   const canvas = $('#water');
   if (canvas) paint(canvas, stage === 'room' ? r : null, point, clock(), p.settings);

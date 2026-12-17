@@ -926,9 +926,14 @@ aside:not(:empty) {
     opacity: 0;
   }
 }
+.swimmer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 .glass svg {
   position: absolute;
-  top: var(--f);
+  top: 50%;
   left: 50%;
   width: 32px;
   transform: translate(-55%, -50%);
@@ -936,10 +941,8 @@ aside:not(:empty) {
 }
 .band {
   position: absolute;
-  top: var(--y);
+  top: 0;
   width: 100%;
-  height: var(--band);
-  transform: translateY(-50%);
   background: #17f4a3aa;
   border: 2px solid #dcfff0;
   border-radius: 12px;
@@ -979,8 +982,12 @@ aside:not(:empty) {
   position: absolute;
   bottom: 0;
   width: 100%;
-  height: var(--fill);
+  height: 100%;
+  transform-origin: bottom;
   background: linear-gradient(#b6ff91, #00d7a5);
+}
+#column:not([hidden]) :is(.swimmer, .band, .gauge div) {
+  will-change: transform;
 }
 .danger .gauge div {
   background: #ff834b;
