@@ -17,8 +17,13 @@ import {
   signals,
   fails,
 } from './catalog.js';
-import { paint, icon, pointAt } from './art.js';
-import { column, drawColumn, syncReel, predictEdge } from './column.js';
+import { paint, icon, pointAt, releaseCanvases } from './art.js';
+import { column, drawColumn, syncReel, predictEdge, invalidateReel } from './column.js';
+import { metrics } from './debug.js';
+const lifetime = new AbortController();
+const listen = (target, name, handler) => target.addEventListener(name, handler, { signal: lifetime.signal });
+let activePointer = null,
+  spaceDown = false;
 const $ = (s) => document.querySelector(s),
   app = $('#app'),
   modal = $('#modal');
@@ -145,7 +150,13 @@ function send(op, fields = {}) {
         );
       }
       const incoming = data.room?.people.find((x) => x.key === data.room.me);
-      if (reel && (data.now < latestReelTime || incoming?.reelSnapshot?.ackSeq < me.reelSnapshot.ackSeq)) return;
+      if (
+        reel &&
+        (data.now < latestReelTime ||
+          incoming?.reelSnapshot?.ackSeq < me.reelSnapshot.ackSeq ||
+          incoming?.reelSnapshot?.tick < me.reelSnapshot.tick)
+      )
+        return;
       latestReelTime = data.now;
       const previous = me;
       offset = data.now - Date.now();
@@ -162,6 +173,11 @@ function send(op, fields = {}) {
       }
       inputSeq = Math.max(inputSeq, me?.seq || 0);
       if (data.available) roomList = data.available;
+      if (reel && me?.reelSnapshot && !r.watch && stage === 'room') {
+        // The column is drawn by RAF. The rest of the room is hidden until this cast settles.
+        lastPoll = Date.now();
+        return data;
+      }
       document.body.classList.toggle('reduced', p.settings.reduced);
       $('#wallet').textContent = '● ' + money(balance);
       if (me?.phase !== 'REELING' || r.watch) {
@@ -289,20 +305,26 @@ async function enter(op, details = {}) {
     if (pick) point = pick;
     else tell('Chọn trong khung nét đứt trên mặt nước');
   };
-  const action = $('#action'), room = $('.room');
+  const action = $('#action'),
+    room = $('.room');
   room.onpointerdown = (e) => {
     if (action.disabled || e.button !== 0 || !e.isPrimary) return;
     if (!action.contains(e.target)) {
-      if (!room.classList.contains('reeling') || e.target.closest('button, a, input, select, textarea, [data-op]')) return;
+      if (
+        !room.classList.contains('reeling') ||
+        e.target.closest('button, a, input, select, textarea, [data-op]')
+      )
+        return;
     }
     e.preventDefault();
+    activePointer = e.pointerId;
     room.setPointerCapture(e.pointerId);
     press();
   };
   action.onclick = (e) => {
-    if (e.detail === 0) press();
+    if (e.detail === 0 && me.phase !== 'REELING') press();
   };
-  room.onlostpointercapture = release;
+  room.onlostpointercapture = pointerEnd;
   update();
   window.scrollTo(0, 0);
 }
@@ -329,7 +351,12 @@ function update() {
         : '',
   );
   const school = event && species[event.id];
-  put('#event', school ? `Đàn ${school.name} · ${p.level < requiredLevel[school.rank] ? '🔒 Cần cấp ' + requiredLevel[school.rank] : seconds(event.until) + 's'}` : '');
+  put(
+    '#event',
+    school
+      ? `Đàn ${school.name} · ${p.level < requiredLevel[school.rank] ? '🔒 Cần cấp ' + requiredLevel[school.rank] : seconds(event.until) + 's'}`
+      : '',
+  );
   put(
     '#task',
     t && t.done
@@ -366,7 +393,6 @@ function update() {
     const lanes = r.size % 2 ? r.size : r.size + 1;
     const pos = 50 + ((me.point[0] - 0.5) * 86) / lanes;
     $('#column').style.setProperty('--anchor', pos + (pos > 50 ? -17 : 17) + '%');
-    drawColumn($('#column'));
   }
   $('#meters').hidden = !reel;
   if (reel) {
@@ -474,18 +500,27 @@ function update() {
 
 function control(value) {
   if (stage !== 'room' || r.watch || me.phase !== 'REELING') return;
+  const changed = held !== value;
   held = value;
   const seq = ++inputSeq;
-  const edges = predictEdge(value, seq);
-  if (me.reelSnapshot) $('#action').textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
+  const edges = predictEdge(value, seq, performance.now(), changed);
+  if (changed && me.reelSnapshot) $('#action').textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
   if (!me.reelSnapshot) return safe(() => send('input', { cast: me.castKey, seq, held: value }));
   const ready = me.reelSnapshot.ready;
   safe(() => send('input', { cast: me.castKey, ready, edges }));
 }
 function release() {
-  if (held && !toggled) control(false);
+  if (held && !toggled && activePointer === null && !spaceDown) control(false);
+}
+function pointerEnd(e) {
+  if (activePointer !== e.pointerId) return;
+  activePointer = null;
+  if (e.type === 'pointercancel') toggled = false;
+  release();
 }
 function stop() {
+  activePointer = null;
+  spaceDown = false;
   toggled = false;
   release();
 }
@@ -514,21 +549,38 @@ function press() {
     }
   });
 }
-window.addEventListener('blur', stop);
-window.addEventListener('orientationchange', stop);
-window.addEventListener('pointercancel', stop);
-window.addEventListener('pointerup', release);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stop();
+listen(window, 'blur', stop);
+listen(window, 'orientationchange', stop);
+listen(window, 'pointercancel', pointerEnd);
+listen(window, 'pointerup', pointerEnd);
+listen(document, 'visibilitychange', () => {
+  if (document.hidden) {
+    stop();
+    invalidateReel();
+  } else if (stage === 'room') {
+    invalidateReel();
+    safe(() => send('poll'));
+  }
 });
-document.addEventListener('keydown', (e) => {
+listen(document, 'keydown', (e) => {
+  if (metrics && e.code === 'F3') {
+    e.preventDefault();
+    if (!e.repeat) metrics.toggle();
+    return;
+  }
   if (e.code !== 'Space' || stage !== 'room' || modal.open || e.target.matches('input,select,textarea'))
     return;
   e.preventDefault();
-  if (!e.repeat) press();
+  if (!e.repeat) {
+    spaceDown = true;
+    press();
+  }
 });
-document.addEventListener('keyup', (e) => {
-  if (e.code === 'Space') release();
+listen(document, 'keyup', (e) => {
+  if (e.code === 'Space') {
+    spaceDown = false;
+    release();
+  }
 });
 function rodHint() {
   const next = requiredLevel.findIndex((level) => level > p.level);
@@ -538,19 +590,30 @@ function rodHint() {
 function bait() {
   open(
     'Khay mồi · ' + total(p),
-    rodHint() + baits
-      .map(
-        (b, i) =>
-          `<nav>${btn('choose:' + i, b.name + ' · ' + p.stock[i] + ' viên', i === p.bait ? 'on' : '', !p.stock[i])}</nav>`,
-      )
-      .join('') + `<nav>${btn('shop', 'Mua mồi', 'primary')}</nav>`,
+    rodHint() +
+      baits
+        .map(
+          (b, i) =>
+            `<nav>${btn('choose:' + i, b.name + ' · ' + p.stock[i] + ' viên', i === p.bait ? 'on' : '', !p.stock[i])}</nav>`,
+        )
+        .join('') +
+      `<nav>${btn('shop', 'Mua mồi', 'primary')}</nav>`,
   );
 }
 function shop() {
   open(
     'Shop mồi · ' + money(balance),
     `${rodHint()}<p>${p.level === 1 ? 'Mọi loại mồi đều chỉ câu được cá Thường. Dùng Mồi Cơm để tiết kiệm.' : 'Tỷ lệ theo cấp cần hiện tại. Mồi không mở được bậc cá đang khóa.'}</p>
- <div class="grid">${baits.map((b, i) => `<article><h3>${b.name} · Còn ${p.stock[i]}</h3><p>${rankOdds(i, p.level).map((n, j) => ranks[j] + ' ' + fmt(+n.toFixed(1)) + '%').join(' · ')}</p>${[1, 10, 50].map((n) => `<nav>${btn('buy:BAIT:' + i + ':' + n, n + ' viên · ' + fmt(b.price * n) + ' CĐ')}</nav>`).join('')}</article>`).join('')}</div>
+ <div class="grid">${baits
+   .map(
+     (b, i) =>
+       `<article><h3>${b.name} · Còn ${p.stock[i]}</h3><p>${rankOdds(i, p.level)
+         .map((n, j) => ranks[j] + ' ' + fmt(+n.toFixed(1)) + '%')
+         .join(
+           ' · ',
+         )}</p>${[1, 10, 50].map((n) => `<nav>${btn('buy:BAIT:' + i + ':' + n, n + ' viên · ' + fmt(b.price * n) + ' CĐ')}</nav>`).join('')}</article>`,
+   )
+   .join('')}</div>
  ${balance < 1 ? '<p>Còn thiếu 1 Công Đức. <a href="/">Về sảnh điểm danh</a></p>' : ''}`,
     true,
   );
@@ -600,7 +663,8 @@ function album(zone = bookZone) {
  <nav>${select('zoneBook', zones, zone)}<b>${subset.filter((f) => p.book[f.id]).length}/${subset.length} ${p.badges[zone] ? '★ Huy hiệu vùng' : ''}</b></nav>
  <div class="grid">${subset
    .map((f) => {
-     const x = p.book[f.id], locked = p.level < requiredLevel[f.rank];
+     const x = p.book[f.id],
+       locked = p.level < requiredLevel[f.rank];
      const odds = baits.map((_, i) => rankOdds(i, p.level)[f.rank] ?? 0);
      const best = odds.indexOf(Math.max(...odds));
      return `<article>${img(f.id, x?.showcase?.shine, x ? '' : 'shadow')}<h3>${x ? f.name + sparkle(x.showcase?.shine) : '???'}</h3><small>${ranks[f.rank]} · +${f.reward} CĐ</small>
@@ -613,8 +677,9 @@ function album(zone = bookZone) {
                 .join(' ')}</p>`
             : ''
         }<p>Kỷ lục ${weight(x.grams)} · ${zones[x.zone]} · ${skins[x.skin].name} · ${date(x.at)}</p>${btn('display:' + f.id, p.tank.includes(f.id) ? 'Gỡ khỏi bể' : 'Trưng bày')}`
-      : locked ? `<p>🔒 Mở ở cần cấp ${requiredLevel[f.rank]}</p>${btn('rods', 'Xưởng cần')}`
-      : `<p>${zones[zone]} · Thử ${baits[best].name} (${fmt(+odds[best].toFixed(1))}% bậc này)</p>`
+      : locked
+        ? `<p>🔒 Mở ở cần cấp ${requiredLevel[f.rank]}</p>${btn('rods', 'Xưởng cần')}`
+        : `<p>${zones[zone]} · Thử ${baits[best].name} (${fmt(+odds[best].toFixed(1))}% bậc này)</p>`
   }</article>`;
    })
    .join('')}</div>`,
@@ -829,7 +894,7 @@ async function handle(value) {
     }
   }
 }
-document.addEventListener('click', (e) => {
+listen(document, 'click', (e) => {
   const el = e.target.closest('[data-op]');
   if (!el || el.disabled) return;
   soundReady();
@@ -843,16 +908,17 @@ document.addEventListener('click', (e) => {
     }
   });
 });
-setInterval(() => {
+const pollTimer = setInterval(() => {
   if (stage !== 'room' || !r || queued) return;
   const delay = r.watch ? 1200 : held ? 150 : me.phase === 'IDLE' ? 650 : me.phase === 'REELING' ? 120 : 190;
   if (Date.now() - lastPoll < delay) return;
   if (held) control(true);
   else safe(() => send('poll'));
 }, 35);
-let frame = 0;
+let frame = 0,
+  raf = 0;
 function draw(ms) {
-  requestAnimationFrame(draw);
+  raf = requestAnimationFrame(draw);
   if (me?.reelSnapshot) drawColumn($('#column'));
   if (!p || ms - frame < (p.settings.reduced ? 100 : me?.reelSnapshot ? 48 : 32)) return;
   frame = ms;
@@ -874,7 +940,27 @@ function draw(ms) {
     paint(demo, { zone: 0, me: 'demo', people: [actor] }, point, ms, p.settings, true);
   }
 }
-requestAnimationFrame(draw);
+raf = requestAnimationFrame(draw);
+metrics?.running(true);
+listen(window, 'pagehide', (event) => {
+  stop();
+  cancelAnimationFrame(raf);
+  raf = 0;
+  metrics?.running(false);
+  releaseCanvases();
+  invalidateReel();
+  if (!event.persisted) {
+    clearInterval(pollTimer);
+    clearTimeout(clear);
+    lifetime.abort();
+  }
+});
+listen(window, 'pageshow', (event) => {
+  if (!event.persisted || raf) return;
+  raf = requestAnimationFrame(draw);
+  metrics?.running(true);
+  if (stage === 'room') safe(() => send('poll'));
+});
 safe(async () => {
   await home();
   if ($('#code').value && !r) await handle('preview');

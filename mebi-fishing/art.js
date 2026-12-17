@@ -48,13 +48,8 @@ function move(x, y, scale = 1, angle = 0) {
 const hues = [
   36, 189, 320, 13, 47, 92, 21, 161, 193, 204, 48, 344, 166, 9, 219, 38, 26, 170, 83, 346, 44, 218, 54, 119,
   19, 190, 57, 155, 217, 333, 2, 277, 209, 180, 201, 187, 226, 208, 191, 239, 194, 260, 189, 300, 57, 209,
-  346, 264,
-  187, 310, 87, 194, 234, 27, 334,
-  203, 51, 138, 14, 194, 165, 92,
-  45, 358, 282, 34, 8, 160, 257,
-  51, 174, 211, 235, 105, 14, 342,
-  190, 198, 155, 37, 221, 215, 263,
-  274, 155, 319, 249, 176, 201, 285,
+  346, 264, 187, 310, 87, 194, 234, 27, 334, 203, 51, 138, 14, 194, 165, 92, 45, 358, 282, 34, 8, 160, 257,
+  51, 174, 211, 235, 105, 14, 342, 190, 198, 155, 37, 221, 215, 263, 274, 155, 319, 249, 176, 201, 285,
 ];
 function creature(index, x, y, scale, angle = 0, shine = 0, time = 0) {
   move(x, y, scale, angle);
@@ -73,7 +68,8 @@ function creature(index, x, y, scale, angle = 0, shine = 0, time = 0) {
     base = 'hsl(' + h + ' 77% 55%)',
     pale = 'hsl(' + ((h + 24) % 360) + ' 93% 80%)';
   let body = grad(-30, 30, ink, base, pale, '#fff3d1');
-  if (shine === 5) body = grad(-26, 26, '#f35b76', '#ff9b3f', '#ffea64', '#53e19d', '#47c9ff', '#5855f5', '#cc68ff');
+  if (shine === 5)
+    body = grad(-26, 26, '#f35b76', '#ff9b3f', '#ffea64', '#53e19d', '#47c9ff', '#5855f5', '#cc68ff');
   else if (shine === 6) body = grad(-26, 26, '#bb85ff', '#371464', '#08071f', '#6126a9', '#86fff8');
   else if (shine) body = grad(-26, 26, ink, glow, glow, '#fff');
   const n = index % 8;
@@ -389,11 +385,30 @@ function angler(m, x, y, scale, target, t, now, own, reduced) {
     ctx.fillText(name, x, y + 26, width - 10);
   }
 }
+const sizes = new WeakMap();
+const observed = new Set();
+function cacheSize(canvas, width, height) {
+  sizes.set(canvas, { w: Math.max(360, (500 * width) / Math.max(1, height)), h: 500 });
+}
+const resize = new ResizeObserver((entries) => {
+  for (const { target, contentRect } of entries) cacheSize(target, contentRect.width, contentRect.height);
+});
+export function releaseCanvases() {
+  resize.disconnect();
+  observed.clear();
+}
 export function dimensions(canvas) {
-  const box = canvas.getBoundingClientRect(),
-    h = 500,
-    w = Math.max(360, (h * box.width) / Math.max(1, box.height));
-  return { w, h };
+  if (!observed.has(canvas)) {
+    for (const old of observed)
+      if (!old.isConnected) {
+        resize.unobserve(old);
+        observed.delete(old);
+      }
+    cacheSize(canvas, canvas.clientWidth, canvas.clientHeight);
+    observed.add(canvas);
+    resize.observe(canvas);
+  }
+  return sizes.get(canvas);
 }
 function lane(w, people, me, k) {
   const ordered = people.filter((x) => x.key !== me);

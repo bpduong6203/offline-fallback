@@ -81,7 +81,7 @@ test('private V2 inputs, last bait, reconnect and lost track without payout', (t
   assert.equal(back.castId, cast);
   assert.equal(back.held, false);
   assert.equal(back.ready, ready + 7500);
-  assert.equal(back.tick, 150);
+  assert.equal(back.tick, 300);
   changeCast(db, code, 'a', (s) => Object.assign(s.reel, { f: 0.9, y: 0.12, p: 0.01 }));
   go(50);
   const out = a('poll');

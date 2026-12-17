@@ -138,6 +138,12 @@ try {
     await layouts('room');
     await op('skip');
     const action = () => evaluate("document.querySelector('#action').textContent");
+    if (process.argv.includes('--soak')) {
+      const { soak } = await import('./fishing-soak.mjs');
+      await soak({ cdp, evaluate, until, wait });
+      assert.deepEqual(errors, []);
+      break work;
+    }
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
     const { x, y } = await evaluate(
       "(()=>{const r=document.querySelector('#action').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()",
@@ -183,6 +189,33 @@ try {
     });
     assert.equal(await action(), 'Giữ để nâng');
     // Drive only visible controls using the observed band and fish centres.
+    await evaluate(`(()=>{
+      const band=document.querySelector('.band'), frames=[], delays=[];
+      let start, last, rectReads=0;
+      const rect=HTMLCanvasElement.prototype.getBoundingClientRect;
+      HTMLCanvasElement.prototype.getBoundingClientRect=function(){rectReads++;return rect.call(this)};
+      const input=e=>{if(e.code==='Space')start=performance.now()};
+      const observer=new MutationObserver(()=>{
+        if(start!==undefined){delays.push(performance.now()-start);start=undefined}
+      });
+      observer.observe(band,{attributes:true,attributeFilter:['style']});
+      for(const type of ['keydown','keyup'])document.addEventListener(type,input,true);
+      function frame(ms){
+        if(document.querySelector('#column').hidden)return;
+        if(last)frames.push(ms-last);
+        last=ms;
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+      window.measureReel=()=>{
+        observer.disconnect();
+        for(const type of ['keydown','keyup'])document.removeEventListener(type,input,true);
+        HTMLCanvasElement.prototype.getBoundingClientRect=rect;
+        const p95=a=>+a.sort((a,b)=>a-b)[Math.ceil(a.length*.95)-1]?.toFixed(2);
+        return {frames:frames.length,fps:+(frames.length*1000/frames.reduce((a,b)=>a+b,0)).toFixed(1),
+          frameP95:p95(frames),inputs:delays.length,inputToStyleP95:p95(delays),rectReads};
+      };
+    })()`);
     let down = false,
       prev = 0.28,
       prevTime = Date.now();
@@ -205,6 +238,7 @@ try {
       await wait(50);
     }
     await space('keyUp');
+    console.log('Reel metrics', await evaluate('measureReel()'));
     await until("!!document.querySelector('#result img')", 'catch');
     await evaluate('window.restoreFetch()');
     assert(await evaluate('window.latePolls > 0'));

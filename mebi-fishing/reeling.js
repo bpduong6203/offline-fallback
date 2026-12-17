@@ -1,4 +1,16 @@
-// Fixed 60 Hz physics. Positions are measured from the bottom of the glass.
+// Version 2 casts already in flight retain the original 60 Hz integration.
+export const physics = {
+  fps: 120,
+  up: 5.5,
+  down: 4.8,
+  braking: 12,
+  maxUp: 1.25,
+  maxDown: 1.2,
+  bounce: 0.12,
+  minBounce: 0.4,
+};
+export const reelHz = (version) => (version === 2 ? 60 : physics.fps);
+// Swim durations are stored as 60 Hz units to preserve the seeded paths.
 export const motion = [
   [0.2, 96, 144, 14, 8],
   [0.29, 78, 120, 13, 9],
@@ -9,18 +21,27 @@ export const motion = [
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export const contains = (s) => Math.abs(s.f - s.y) <= s.H / 2 + 0.000001 + Number.EPSILON;
 export function lift(s, held) {
-  s.v = clamp(s.v + (held ? 3.2 : -2.6) / 60, -1.1, 1.1);
-  s.y += s.v / 60;
+  const legacy = s.fps === 60;
+  const dt = 1 / (s.fps ?? physics.fps);
+  const reversing = held ? s.v < 0 : s.v > 0;
+  // Brake only for the part of the step before crossing zero.
+  const brakingTime = reversing ? Math.min(dt, Math.abs(s.v) / physics.braking) : 0;
+  const change = physics.braking * brakingTime + (held ? physics.up : physics.down) * (dt - brakingTime);
+  s.v = legacy
+    ? clamp(s.v + (held ? 3.2 : -2.6) * dt, -1.1, 1.1)
+    : clamp(s.v + (held ? change : -change), -physics.maxDown, physics.maxUp);
+  s.y += s.v * dt;
   if (s.y < s.H / 2) {
     s.y = s.H / 2;
-    s.v = s.v < -0.35 ? -s.v * 0.26 : 0;
+    s.v = s.v < -(legacy ? 0.35 : physics.minBounce) ? -s.v * (legacy ? 0.26 : physics.bounce) : 0;
   } else if (s.y > 1 - s.H / 2) {
     s.y = 1 - s.H / 2;
     s.v = 0;
   }
 }
-export function initialReel(id, rank, H, seed) {
+export function initialReel(id, rank, H, seed, fps = physics.fps) {
   return {
+    fps,
     y: 0.28,
     f: 0.28,
     v: 0,
@@ -45,7 +66,7 @@ function target(s) {
   const random = () => (s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const range = (a, b) => a + random() * (b - a);
   const [, min, max] = motion[s.rank];
-  s.remaining = Math.floor(range(min, max + 1));
+  s.remaining = Math.floor(range(min, max + 1)) * (s.fps / 60);
   const third = ++s.move % 3 === 0;
   const open = s.f <= 0.5 ? 1 : -1;
   const walk = (max) => s.f + (random() < 0.5 ? -1 : 1) * range(0.12, max);
@@ -63,7 +84,7 @@ function target(s) {
       break;
     case 8:
       s.goal = third ? s.f + open * range(0.38, 0.56) : walk(0.22);
-      if (third) s.warning = 15;
+      if (third) s.warning = s.fps / 4;
       break;
     default:
       s.goal = walk(0.26);
@@ -81,27 +102,28 @@ export function reelStep(s) {
     s.vf = 0;
   } else {
     s.remaining--;
-    s.vf = clamp((s.goal - s.f) * 60, -speed, speed);
-    s.f += s.vf / 60;
+    s.vf = clamp((s.goal - s.f) * s.fps, -speed, speed);
+    s.f += s.vf / s.fps;
+    if (s.f === s.goal) s.vf = 0;
   }
   if (contains(s)) {
-    if (s.outside >= 18) s.returns++;
+    if (s.outside >= s.fps * 0.3) s.returns++;
     s.outside = 0;
-    s.p = Math.min(100, s.p + gain / 60);
+    s.p = Math.min(100, s.p + gain / s.fps);
   } else {
     s.perfect = false;
     s.outside++;
-    s.p = Math.max(0, s.p - loss / 60);
+    s.p = Math.max(0, s.p - loss / s.fps);
   }
   s.tick++;
   if (s.p >= 100 - 1e-9) return 'landed';
   if (s.p <= 1e-9) return 'lostTrack';
-  if (s.tick >= 2700) return 'timeout';
+  if (s.tick >= 45 * s.fps) return 'timeout';
 }
 // Reject passive paths before play. The chosen path never depends on live input.
-export function startReel(id, rank, H, seed) {
+export function startReel(id, rank, H, seed, fps = physics.fps) {
   for (let attempt = 0; attempt < 64; attempt++) {
-    const start = initialReel(id, rank, H, seed);
+    const start = initialReel(id, rank, H, seed, fps);
     const passiveWin = [false, true].some((held) => {
       const probe = { ...start, held };
       let outcome;
@@ -111,7 +133,7 @@ export function startReel(id, rank, H, seed) {
     if (!passiveWin) return start;
     seed = (seed + 0x9e3779b9) >>> 0;
   }
-  return initialReel(id, rank, H, seed);
+  return initialReel(id, rank, H, seed, fps);
 }
 export function inputEdge(a, b, now) {
   const s = a.reel;
@@ -129,7 +151,7 @@ export function inputEdge(a, b, now) {
   if ((last?.held ?? s.held) === b.held) return;
   // Never rewrite simulated time. Separate press and release even in one network frame.
   const estimate = Number.isSafeInteger(b.tick) ? b.tick : s.tick;
-  const tick = Math.max(last ? last.tick + 1 : s.tick, clamp(estimate, s.tick, s.tick + 2));
+  const tick = Math.max(last ? last.tick + 1 : s.tick, clamp(estimate, s.tick, s.tick + s.fps / 20 - 1));
   s.edges.push({ tick, held: b.held });
 }
 export function resetInput(a) {

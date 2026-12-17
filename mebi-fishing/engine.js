@@ -1,5 +1,5 @@
 import { config as c, fish, rankOdds, rods, shines, species } from './catalog.js';
-import { startReel, reelStep, reelSnapshot, resetInput } from './reeling.js';
+import { startReel, reelStep, reelSnapshot, resetInput, reelHz } from './reeling.js';
 
 export const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 const clamp = (x) => Math.min(100, Math.max(0, x));
@@ -32,9 +32,9 @@ export function cast(p, zone, point, now) {
   return {
     key: crypto.randomUUID(),
     version: c.version,
-    reelVersion: 2,
+    reelVersion: 3,
     motionSeed: crypto.getRandomValues(new Uint32Array(1))[0],
-    tutorial: !p.tried,
+    tutorial: !p.guide && !p.tried,
     zone,
     point,
     bait: p.bait,
@@ -51,11 +51,11 @@ export function cast(p, zone, point, now) {
   };
 }
 export function hook(a, now) {
-  if (a.reelVersion === 2) {
+  if (a.reelVersion >= 2) {
     a.phase = 'REELING';
     a.hooked = now;
-    a.ready = a.last = now + (a.tutorial ? 2000 : 800);
-    a.reel = startReel(a.fish.id, a.fish.rank, a.rod.height, a.motionSeed);
+    a.ready = a.last = now + (a.tutorial ? 2000 : a.reelVersion === 2 ? 800 : 200);
+    a.reel = startReel(a.fish.id, a.fish.rank, a.rod.height, a.motionSeed, reelHz(a.reelVersion));
     return;
   }
   // Old casts carry the original rod multipliers until they settle.
@@ -118,20 +118,22 @@ export function advance(a, p, now) {
       bite,
       teases: Math.floor(rng() * 3),
       expires: bite + c.reaction[f.rank] + a.rod.extra,
-      ...(a.reelVersion !== 2 && { strain: 11 + f.rank * 2, pull: 20 - f.rank * 2 }),
+      ...(!a.reelVersion && { strain: 11 + f.rank * 2, pull: 20 - f.rank * 2 }),
     });
     delete a.draws;
   }
   if (a.phase === 'WAITING' && now >= a.bite) a.phase = 'BITE';
   if (a.phase === 'BITE' && now >= a.expires) return ['late', a.expires];
   if (a.phase === 'REELING') {
+    if (a.reel) a.reel.fps ??= reelHz(a.reelVersion);
     while (a.last + c.step <= now) {
       if (a.last >= a.input + c.heartbeat) resetInput(a);
       a.last += c.step;
       if (a.reel) {
-        for (let i = 0; i < 3; i++) {
+        const steps = (a.reel.fps * c.step) / 1000;
+        for (let i = 0; i < steps; i++) {
           const end = reelStep(a.reel);
-          if (end) return [end, a.last - ((2 - i) * 1000) / 60];
+          if (end) return [end, a.last - ((steps - 1 - i) * 1000) / a.reel.fps];
         }
         continue;
       }

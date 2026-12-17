@@ -1,4 +1,5 @@
-import { lift, contains } from './reeling.js';
+import { lift, contains, reelHz } from './reeling.js';
+import { metrics } from './debug.js';
 
 export const column = `<div id="column" hidden>
   <div class="glass">
@@ -11,86 +12,150 @@ export const column = `<div id="column" hidden>
   <div class="gauge"><div></div></div>
   <div class="readout"><strong></strong><b></b><span></span><em></em></div>
 </div>`;
-let state, received, offline, readyAt, correction;
+let state, sim, received, readyAt, correction, offline, lastServerTime;
 let pending = [];
-// Map simulation ticks to one monotonic local clock for the whole cast.
-// Network jitter must not reset the animation clock on each response.
+let cursor = 0;
+const maxCatchUp = 12;
+export function correctionMs(error) {
+  return error < 0.005 ? 0 : error <= 0.05 ? 70 : error <= 0.15 ? 40 : 0;
+}
+export function invalidateReel() {
+  offline = true;
+  pending = [];
+  unbindTrack();
+}
 export function syncReel(next, serverNow, sound, now = performance.now(), roundTrip = 0) {
   const same = next && state && next.castId === state.castId && next.ready === state.ready && !offline;
+  if (same && (serverNow < lastServerTime || next.tick < state.tick || next.ackSeq < state.ackSeq)) return;
   const previous = same && sampleReel(now);
   if (!same) {
     pending = [];
-    if (next) readyAt = now + (next.ready - serverNow) - Math.min(150, roundTrip / 2);
+    if (next) readyAt = now + next.ready - serverNow - Math.min(150, roundTrip / 2);
   } else if (next.returns > state.returns) sound(720);
   state = next;
-  if (!state) return;
+  lastServerTime = serverNow;
+  correction = null;
+  if (!state) {
+    sim = null;
+    unbindTrack();
+    return;
+  }
   received = now;
   offline = false;
   pending = pending.filter((e) => e.seq > state.ackSeq);
-  correction = null;
+  cursor = 0;
+  // Restore once per snapshot. Replay only outstanding edges, not the entire
+  // snapshot history on every frame. The fractional tick is the accumulator.
+  sim = { ...state, fps: reelHz(state.version), edge: 0 };
+  const fresh = sampleReel(now, true);
+  const error = previous ? previous.y - fresh.y : 0;
   if (previous) {
-    const fresh = sampleReel(now);
-    correction = { y: previous.y - fresh.y, f: previous.f - fresh.f, p: previous.p - fresh.p };
+    const distance = Math.abs(error);
+    correction = {
+      y: error,
+      duration: correctionMs(distance),
+      f: previous.f - fresh.f,
+      p: previous.p - fresh.p,
+    };
+    if (distance > 0.15) console.warn('[Fishing] Reel resync', { tick: state.tick, error, roundTrip });
   }
+  metrics?.snapshot(roundTrip, Math.abs(error), pending.length, correction?.duration);
 }
 function estimate(now) {
-  return Math.max(state.tick, Math.min(state.tick + 30, (now - readyAt) * 0.06));
+  return Math.max(state.tick, Math.min(state.tick + sim.fps / 2, ((now - readyAt) * sim.fps) / 1000));
 }
-export function predictEdge(held, seq, now = performance.now()) {
+export function predictEdge(held, seq, now = performance.now(), changed = true) {
   if (!state) return;
   const tick = now < readyAt ? 0 : Math.max(Math.floor(estimate(now)), (pending.at(-1)?.tick ?? -1) + 1);
   pending.push({ tick, held, seq });
-  return pending.slice(-12);
-}
-export function sampleReel(now) {
-  const s = { y: state.y, v: state.v, H: state.H, held: state.held, p: state.p };
-  const time = estimate(now);
-  const next = Math.floor(time);
-  let i = 0,
-    j = 0;
-  for (let tick = state.tick; tick <= next; tick++) {
-    while (j < state.edges.length && state.edges[j].tick <= tick) s.held = state.edges[j++].held;
-    while (i < pending.length && pending[i].tick <= tick) s.held = pending[i++].held;
-    const from = s.y;
-    lift(s, s.held);
-    if (tick === next) s.y = from + (s.y - from) * (time - next);
+  if (pending.length > 12) {
+    pending.shift();
+    cursor = Math.max(0, cursor - 1);
   }
-  const age = (time - state.tick) / 60;
-  // Coast between snapshots, easing out if the connection stalls.
+  if (changed && now >= readyAt) metrics?.input(now);
+  return pending.slice();
+}
+function applyEdges() {
+  while (sim.edge < state.edges.length && state.edges[sim.edge].tick <= sim.tick)
+    sim.held = state.edges[sim.edge++].held;
+  while (cursor < pending.length && pending[cursor].tick <= sim.tick) sim.held = pending[cursor++].held;
+}
+export function sampleReel(now, replay = false) {
+  const time = estimate(now);
+  const target = Math.floor(time);
+  // Limit long-frame work. A fresh snapshot will rebase after tab suspension.
+  const count = Math.min(target - sim.tick, replay ? sim.fps / 2 : maxCatchUp);
+  for (let i = 0; i < count; i++) {
+    applyEdges();
+    lift(sim, sim.held);
+    sim.tick++;
+  }
+  applyEdges();
+  const s = { y: sim.y, v: sim.v, H: sim.H, fps: sim.fps, held: sim.held, p: state.p };
+  lift(s, s.held);
+  s.y = sim.y + (s.y - sim.y) * Math.max(0, Math.min(1, time - sim.tick));
+  const age = (time - state.tick) / sim.fps;
   const travel = age <= 0.25 ? age : 0.25 + 0.1 * (1 - Math.exp(-(age - 0.25) / 0.1));
   s.f = state.f + state.vf * travel;
   if (correction) {
-    // Reconcile only the snapshot error, never low-pass the player's motion.
-    const fade = Math.exp(-Math.max(0, now - received) / 85);
-    s.y += correction.y * fade;
-    s.f += correction.f * fade;
-    s.p += correction.p * fade;
+    const elapsed = Math.max(0, now - received);
+    if (elapsed < correction.duration) s.y += correction.y * (1 - elapsed / correction.duration);
+    // Interpolate to the moving fish, not a frozen, already outdated point.
+    const blend = Math.min(1, elapsed / 65);
+    s.f += correction.f * (1 - blend);
+    s.p += correction.p * (1 - blend);
   }
   s.y = Math.max(s.H / 2, Math.min(1 - s.H / 2, s.y));
   s.f = Math.max(0.06, Math.min(0.94, s.f));
   return s;
 }
-let root, band, swimmer, gauge;
+let root,
+  band,
+  swimmer,
+  gauge,
+  labels,
+  trackObserver,
+  trackHeight = 0;
+function unbindTrack() {
+  trackObserver?.disconnect();
+  trackHeight = 0;
+  root = band = swimmer = gauge = labels = null;
+}
 export function drawColumn(el, now = performance.now()) {
   if (!state || !el || el.hidden || offline) return;
   if (root !== el) {
+    unbindTrack();
     root = el;
+    trackObserver ??= new ResizeObserver(([entry]) => {
+      if (root?.contains(entry.target)) trackHeight = entry.contentRect.height;
+    });
+    trackObserver.observe(el.querySelector('.glass'));
     band = el.querySelector('.band');
+    band.style.height = state.H * 100 + '%';
     swimmer = el.querySelector('.swimmer');
     gauge = el.querySelector('.gauge div');
+    labels = Object.fromEntries(
+      ['.band b', '.readout strong', '.readout b', '.readout span', '.readout em'].map((k) => [
+        k,
+        el.querySelector(k),
+      ]),
+    );
   }
   const s = sampleReel(now);
   const inside = contains(s),
     prep = now < readyAt;
   const left = Math.ceil((45000 - Math.max(0, now - readyAt)) / 1000);
   const text = (selector, value) => {
-    const node = el.querySelector(selector);
+    const node = labels[selector];
     if (node.textContent !== value) node.textContent = value;
   };
-  band.style.height = s.H * 100 + '%';
-  band.style.transform = 'translate3d(0,' + ((1 - s.y) / s.H - 0.5) * 100 + '%,0)';
-  swimmer.style.transform = 'translate3d(0,' + (0.5 - s.f) * 100 + '%,0)';
+  const y = 1 - s.y - s.H / 2,
+    f = 0.5 - s.f;
+  band.style.transform =
+    'translate3d(0,' + (trackHeight ? y * trackHeight + 'px' : (y / s.H) * 100 + '%') + ',0)';
+  swimmer.style.transform = 'translate3d(0,' + (trackHeight ? f * trackHeight + 'px' : f * 100 + '%') + ',0)';
   gauge.style.transform = 'scaleY(' + Math.min(0.999, s.p / 100) + ')';
+  metrics?.render(sim.tick, pending.length);
   el.classList.toggle('outside', !inside);
   el.classList.toggle('danger', s.p < 20);
   el.classList.toggle('urgent', left <= 5);
@@ -99,5 +164,8 @@ export function drawColumn(el, now = performance.now()) {
   text('.readout b', prep ? 'Chuẩn bị' : inside ? 'Đang bắt' : 'Cá thoát vùng');
   text('.readout span', prep ? Math.ceil((readyAt - now) / 100) / 10 + 's' : Math.max(0, left) + 's');
   offline = now - received >= 2500;
-  text('.readout em', offline ? 'Đang nối lại…' : state.warning ? '↝ Sắp lao!' : s.p < 20 ? '⚠ Sắp mất cá' : '');
+  text(
+    '.readout em',
+    offline ? 'Đang nối lại…' : state.warning ? '↝ Sắp lao!' : s.p < 20 ? '⚠ Sắp mất cá' : '',
+  );
 }

@@ -9,10 +9,12 @@
 
 ## Cột nước Mebi
 
-- Lượt mới có `reelVersion: 2`. Lượt đã lưu trước đó vẫn dùng luật cũ. Không cần chuyển đổi kho hoặc sổ. Cả 90 loài dùng 8 kiểu bơi theo phần số của mã cá.
-- `reeling.js` mô phỏng 60 bước/giây, ba bước mỗi nhịp máy chủ. Bảng `motion` chứa tốc độ, khoảng đổi đích theo bước, mức tăng và giảm tiến độ mỗi giây. Máy chủ thử trước đường bơi để tránh lượt thắng khi bỏ tay hoặc giữ liên tục.
+- Lượt mới có `reelVersion: 3`. Lượt đã lưu trước đó vẫn dùng luật cũ. Không cần chuyển đổi kho hoặc sổ. Cả 90 loài dùng 8 kiểu bơi theo phần số của mã cá. Thời gian chuẩn bị là 200 ms sau hướng dẫn, 2 giây cho lượt hướng dẫn.
+- `reeling.js` mô phỏng 120 bước/giây, sáu bước mỗi nhịp máy chủ 50 ms. Bảng `motion` chứa tốc độ, khoảng đổi đích theo đơn vị 1/60 giây, mức tăng và giảm tiến độ mỗi giây. Máy chủ thử trước đường bơi để tránh lượt thắng khi bỏ tay hoặc giữ liên tục.
 - `column.js` hiển thị trạng thái riêng và dự đoán thao tác chưa xác nhận. Chỉ máy chủ quyết định kết quả. Bắt hoàn hảo được ghi vào sổ khi cá chưa từng rời vùng, không tăng thưởng.
 - Chạy `node --test tests/fishing-reeling.test.mjs` để xem tỷ lệ thắng và thời gian trung bình cho các loài đã mở với cần cấp 1, 5, 10. Điều khiển trong bài thử là mô phỏng, không phản ánh tỷ lệ thắng của người thật.
+- Khi chạy trên localhost, nhấn **F3** trong game hoặc thêm `?debugReel=1` vào URL để xem số liệu. Input đo từ lúc xử lý thao tác đến lúc đặt vị trí DOM trên khung vẽ, chưa gồm độ trễ vật lý của màn hình. Server 20 Hz là nhịp mô phỏng, không phải số phản hồi HTTP mỗi giây. Game dùng JavaScript thuần, không có React.
+- `npm run test:fishing:browser -- --soak` kiểm tra 50 lượt thả, giật, kéo và thu cần trên Chrome. Bài thử rút ngắn thời gian chờ cá trong tiến trình test cục bộ và lấy số liệu sau khi thu gom rác ở lượt 5, 25, 50.
 
 ## Cấp cần và bậc cá
 
