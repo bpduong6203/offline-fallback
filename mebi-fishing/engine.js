@@ -1,4 +1,5 @@
-import { baits, config as c, fish, rods, shines, species } from './catalog.js';
+import { config as c, fish, rankOdds, rods, shines, species } from './catalog.js';
+import { startReel, reelStep, reelSnapshot, resetInput } from './reeling.js';
 
 export const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 const clamp = (x) => Math.min(100, Math.max(0, x));
@@ -9,9 +10,11 @@ export function migration(zone, now) {
   const visitors = fish.filter((f) => f.zone === zone && f.rank <= 1);
   return { id: visitors[(slot + zone * 3) % visitors.length].id, until: start + 90000 };
 }
-export function roll(zone, bait, now, tutorial = false, rng = random) {
+export function roll(zone, bait, now, level, tutorial = false, rng = random) {
+  const odds = rankOdds(bait, level);
   let roll = rng() * 100;
-  const rank = tutorial ? 0 : baits[bait].odds.findIndex((x) => (roll -= x) < 0);
+  let rank = 0;
+  if (!tutorial) while (rank < odds.length - 1 && (roll -= odds[rank]) >= 0) rank++;
   const event = migration(zone, now);
   const choices = fish
     .filter((f) => f.zone === zone && f.rank === rank)
@@ -29,6 +32,9 @@ export function cast(p, zone, point, now) {
   return {
     key: crypto.randomUUID(),
     version: c.version,
+    reelVersion: 2,
+    motionSeed: crypto.getRandomValues(new Uint32Array(1))[0],
+    tutorial: !p.tried,
     zone,
     point,
     bait: p.bait,
@@ -45,6 +51,14 @@ export function cast(p, zone, point, now) {
   };
 }
 export function hook(a, now) {
+  if (a.reelVersion === 2) {
+    a.phase = 'REELING';
+    a.hooked = now;
+    a.ready = a.last = now + (a.tutorial ? 2000 : 800);
+    a.reel = startReel(a.fish.id, a.fish.rank, a.rod.height, a.motionSeed);
+    return;
+  }
+  // Old casts carry the original rod multipliers until they settle.
   Object.assign(a, {
     phase: 'REELING',
     hooked: now,
@@ -93,7 +107,9 @@ export function advance(a, p, now) {
     a.used = true;
     let i = 0;
     const rng = () => a.draws?.[i++] ?? random();
-    const f = roll(a.zone, a.bait, a.water, !p.tried, rng);
+    // Already airborne before the upgrade gates shipped: preserve the original pool.
+    const level = a.version >= 3 ? a.rod.level : rods.length;
+    const f = roll(a.zone, a.bait, a.water, level, !p.tried, rng);
     p.tried = true;
     const bite = a.water + c.wait + Math.floor(c.jitter * rng());
     Object.assign(a, {
@@ -102,8 +118,7 @@ export function advance(a, p, now) {
       bite,
       teases: Math.floor(rng() * 3),
       expires: bite + c.reaction[f.rank] + a.rod.extra,
-      strain: c.strain[f.rank],
-      pull: c.pull[f.rank],
+      ...(a.reelVersion !== 2 && { strain: 11 + f.rank * 2, pull: 20 - f.rank * 2 }),
     });
     delete a.draws;
   }
@@ -111,8 +126,15 @@ export function advance(a, p, now) {
   if (a.phase === 'BITE' && now >= a.expires) return ['late', a.expires];
   if (a.phase === 'REELING') {
     while (a.last + c.step <= now) {
-      if (a.last >= a.input + c.heartbeat) a.held = false;
+      if (a.last >= a.input + c.heartbeat) resetInput(a);
       a.last += c.step;
+      if (a.reel) {
+        for (let i = 0; i < 3; i++) {
+          const end = reelStep(a.reel);
+          if (end) return [end, a.last - ((2 - i) * 1000) / 60];
+        }
+        continue;
+      }
       const reason = step(a);
       if (reason) return [reason, a.last];
     }
@@ -120,8 +142,9 @@ export function advance(a, p, now) {
 }
 export function resume(a, ms) {
   a.paused += ms;
-  for (const key of ['start', 'water', 'bite', 'expires', 'hooked', 'last']) if (a[key] != null) a[key] += ms;
-  a.held = false;
+  for (const key of ['start', 'water', 'bite', 'expires', 'hooked', 'ready', 'last'])
+    if (a[key] != null) a[key] += ms;
+  resetInput(a);
 }
 export function snapshot(a, now, own) {
   if (!a) return { phase: 'IDLE' };
@@ -134,7 +157,14 @@ export function snapshot(a, now, own) {
     ...(own && { castKey: a.key }),
     bob:
       phase === 'WAITING' && [1300, 3100].slice(0, a.teases).some((x) => elapsed >= x && elapsed < x + 300),
-    ...(phase === 'REELING' && { ...pressure(steps), held, ...(own && { p, t, until: a.hooked + 45000 }) }),
+    ...(phase === 'REELING' &&
+      (a.reel
+        ? {
+            held: a.reel.held,
+            direction: a.reel.vf < 0 ? -1 : 1,
+            ...(own && { reelSnapshot: reelSnapshot(a, now) }),
+          }
+        : { ...pressure(steps), held, ...(own && { p, t, until: a.hooked + 45000 }) })),
   };
 }
 export function record(p, a, at) {
@@ -149,6 +179,8 @@ export function record(p, a, at) {
       ? { grams, at, skin: a.skin, zone: a.zone }
       : { grams: prior.grams, at: prior.at, skin: prior.skin, zone: prior.zone }),
   };
+  const perfect = !!a.reel?.perfect;
+  if (perfect) p.book[id].perfect = (prior?.perfect || 0) + 1;
   if (shine) {
     const entry = p.book[id];
     entry.variants ??= {};
@@ -159,5 +191,5 @@ export function record(p, a, at) {
   }
   if (!prior && fish.filter((f) => f.zone === a.zone).every((f) => p.book[f.id])) p.badges[a.zone] ??= at;
   if (Object.keys(p.book).length === fish.length) p.legend ??= at;
-  return { id, grams, giant, reward, shine, fresh: !prior, best: !!prior && best };
+  return { id, grams, giant, reward, shine, perfect, fresh: !prior, best: !!prior && best };
 }

@@ -9,12 +9,16 @@ import {
   rods,
   skins,
   ranks,
+  rankOdds,
+  maxRank,
+  requiredLevel,
   weight,
   total,
   signals,
   fails,
 } from './catalog.js';
 import { paint, icon, pointAt } from './art.js';
+import { column, drawColumn, syncReel, predictEdge } from './column.js';
 const $ = (s) => document.querySelector(s),
   app = $('#app'),
   modal = $('#modal');
@@ -25,10 +29,13 @@ const tab = uid(),
 const btn = (op, label, cls = '', disabled = false) =>
   `<button type="button" class="${cls}" data-op="${op}" ${disabled ? 'disabled' : ''}>${label}</button>`;
 const img = (id, shine = 0, cls = '') => `<img alt="" class="${cls}" src="${icon(id, shine)}">`;
-const sparkle = (s) => s ? ' ✦ ' + shines[s].name : '';
+const sparkle = (s) => (s ? ' ✦ ' + shines[s].name : '');
 const shineGuide = () => `<details class="shine-guide"><summary>✦ 6 dạng lấp lánh · Thưởng đến ×12</summary>
 <p>Mọi loài đều có thể lấp lánh. Bể ưu tiên dạng hiếm nhất bạn đã bắt.</p>
-<div>${shines.slice(1).map((s,i) => `<span>${img('F01', i+1)}<b>${s.name}</b>${fmt(s.chance/10)}% · ×${s.multiplier}</span>`).join('')}</div></details>`;
+<div>${shines
+  .slice(1)
+  .map((s, i) => `<span>${img('F01', i + 1)}<b>${s.name}</b>${fmt(s.chance / 10)}% · ×${s.multiplier}</span>`)
+  .join('')}</div></details>`;
 const select = (id, list, value = 0) =>
   `<select id="${id}">${list.map((x, i) => `<option value="${i}" ${i === value ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
 const clock = () => Date.now() + offset;
@@ -101,10 +108,14 @@ function open(title, body, wide = false) {
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
 }
+let batch;
 function send(op, fields = {}) {
-  const body = JSON.stringify({ key: uid(), op, tab, seat: me?.key, ...fields });
+  const seat = me?.key;
   queued++;
   async function execute() {
+    if (fields === batch) batch = null;
+    if (fields.edges && (fields.cast !== me?.castKey || fields.ready !== me?.reelSnapshot?.ready)) return;
+    const body = JSON.stringify({ key: uid(), op, tab, seat, ...fields });
     for (let pass = 0; pass < 2; pass++) {
       let result, data;
       try {
@@ -135,6 +146,12 @@ function send(op, fields = {}) {
       r = data.room;
       balance = data.balance;
       me = r?.people.find((x) => x.key === r.me);
+      syncReel(r?.watch ? null : me?.reelSnapshot, data.now, beep);
+      if (me?.reelSnapshot && previous?.reelSnapshot?.ready !== me.reelSnapshot.ready) {
+        held = false;
+        toggled = false;
+        modal.close();
+      }
       inputSeq = Math.max(inputSeq, me?.seq || 0);
       if (data.available) roomList = data.available;
       document.body.classList.toggle('reduced', p.settings.reduced);
@@ -251,7 +268,7 @@ async function enter(op, details = {}) {
   app.innerHTML = `<section class="room"><div class="bar"><div id="roomTitle"></div><div class="row">${btn('room', 'Phòng')}${btn('shop', 'Shop')}${btn('settings', '⚙')}${btn('leave', 'Rời', 'warn')}</div></div>
  <div id="vote"></div>
  <div class="scene"><canvas id="water" aria-label="Chọn điểm thả trong khung nét đứt"></canvas><div class="overlay"><span id="event"></span><span id="task"></span></div><div id="feedback"></div>
- <div id="warning" aria-live="polite"></div>
+ ${column}<div id="warning" aria-live="polite"></div>
  <div id="meters" hidden><div><b id="tLabel"></b><div class="meter"><div id="tension"></div></div></div><div><b id="pLabel"></b><div class="meter"><div id="progress"></div></div></div></div>
  </div><div id="guide"></div><div id="result"></div><div id="controls"><button id="bait" data-op="bait"></button><button id="action" class="primary"></button><div id="aux"></div></div><div id="status"></div>
  <hr><div class="bar"><div id="players"></div>${btn('signals', 'Gửi tín hiệu')}</div></section>
@@ -263,16 +280,16 @@ async function enter(op, details = {}) {
     else tell('Chọn trong khung nét đứt trên mặt nước');
   };
   const action = $('#action');
-  action.onpointerdown = (e) => {
-    if (action.disabled || e.button !== 0) return;
+  action.onpointerdown = $('#column').onpointerdown = (e) => {
+    if (action.disabled || e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
-    action.setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     press();
   };
   action.onclick = (e) => {
     if (e.detail === 0) press();
   };
-  action.onlostpointercapture = release;
+  action.onlostpointercapture = $('#column').onlostpointercapture = release;
   update();
   window.scrollTo(0, 0);
 }
@@ -281,7 +298,8 @@ function update() {
   const { vote: v, task: t, event } = r,
     phase = me.phase,
     idle = phase === 'IDLE',
-    reel = phase === 'REELING',
+    reel = phase === 'REELING' && !me.reelSnapshot,
+    active = !!me.reelSnapshot && !r.watch,
     bite = phase === 'BITE',
     empty = !p.stock[p.bait];
   const available = p.stock[p.bait] - Number(phase === 'CASTING');
@@ -297,7 +315,8 @@ function update() {
         ? 'Chờ mọi người thu cần để sang ' + zones[r.next]
         : '',
   );
-  put('#event', event ? `Đàn ${species[event.id].name} · ${seconds(event.until)}s` : '');
+  const school = event && species[event.id];
+  put('#event', school ? `Đàn ${school.name} · ${p.level < requiredLevel[school.rank] ? '🔒 Cần cấp ' + requiredLevel[school.rank] : seconds(event.until) + 's'}` : '');
   put(
     '#task',
     t && t.done
@@ -325,9 +344,17 @@ function update() {
   put(
     '#guide',
     guide
-      ? `<span>① Chọn điểm thả　② Chờ phao chìm rồi giật　③ Giữ để kéo, thả để dây bớt căng</span>${btn('skip', 'Bỏ qua')}`
+      ? `<span>① Chọn điểm thả　② Chờ phao chìm rồi giật　③ Giữ để nâng · Nhả để hạ · Giữ cá trong vùng xanh</span>${btn('skip', 'Bỏ qua')}`
       : '',
   );
+  $('.room').classList.toggle('reeling', active);
+  $('#column').hidden = !active;
+  if (active) {
+    const lanes = r.size % 2 ? r.size : r.size + 1;
+    const pos = 50 + ((me.point[0] - 0.5) * 86) / lanes;
+    $('#column').style.setProperty('--anchor', pos + (pos > 50 ? -17 : 17) + '%');
+    drawColumn($('#column'), clock());
+  }
   $('#meters').hidden = !reel;
   if (reel) {
     put('#tLabel', 'Độ căng · ' + Math.round(me.t));
@@ -364,20 +391,26 @@ function update() {
         : 'Thả câu'
       : bite
         ? 'GIẬT!'
-        : reel
+        : active
           ? held
-            ? 'Đang kéo…'
-            : 'Giữ để kéo'
-          : 'Thu cần';
+            ? 'Nhả để hạ'
+            : 'Giữ để nâng'
+          : reel
+            ? held
+              ? 'Đang kéo…'
+              : 'Giữ để kéo'
+            : 'Thu cần';
   put(
     '#aux',
     r.watch
       ? ''
-      : reel
-        ? btn('toggle', toggled ? 'Tắt kéo' : 'Bật kéo') + btn('cancel', 'Thu cần')
-        : idle
-          ? btn('challenge', 'Hải đăng')
-          : '',
+      : active
+        ? btn('cancel', 'Thu cần')
+        : reel
+          ? btn('toggle', toggled ? 'Tắt kéo' : 'Bật kéo') + btn('cancel', 'Thu cần')
+          : idle
+            ? btn('challenge', 'Hải đăng')
+            : '',
   );
   put(
     '#status',
@@ -389,9 +422,13 @@ function update() {
         ? 'Chỉ còn ' + available + ' viên ' + baits[p.bait].name
         : idle
           ? 'Chọn điểm thả trong làn · Chạm hoặc nhấn Space'
-          : reel
-            ? 'Giữ để kéo, nhả để giảm độ căng'
-            : '',
+          : active
+            ? p.settings.tap
+              ? 'Chạm để đổi hướng · Giữ cá trong vùng xanh'
+              : 'Giữ để nâng · Nhả để hạ · Giữ cá trong vùng xanh'
+            : reel
+              ? 'Giữ để kéo, nhả để giảm độ căng'
+              : '',
   );
   put(
     '#players',
@@ -417,7 +454,7 @@ function update() {
     !idle || !f || pinned
       ? ''
       : f.id
-        ? `${img(f.id, f.shine)}<div><b>${species[f.id].name} · ${weight(f.grams)}</b> ${f.shine ? `<strong>✦ Lấp lánh ${shines[f.shine].name} · ×${shines[f.shine].multiplier}</strong>` : ''}<small>${ranks[species[f.id].rank]} ${f.giant ? '· Khổng lồ' : ''} ${f.fresh ? '· Loài mới' : f.best ? '· Kỷ lục' : ''}</small><small>+${money(f.reward)}${f.reward !== f.net ? ' · Trả nợ ' + (f.reward - f.net) + ' · Nhận ' + f.net : ''}</small></div>${btn('display:' + f.id, 'Trưng bày')}${btn('again', 'Câu tiếp')}`
+        ? `${img(f.id, f.shine)}<div>${f.perfect ? '<span class="perfect">★ Bắt hoàn hảo</span> ' : ''}<b>${species[f.id].name} · ${weight(f.grams)}</b> ${f.shine ? `<strong>✦ Lấp lánh ${shines[f.shine].name} · ×${shines[f.shine].multiplier}</strong>` : ''}<small>${ranks[species[f.id].rank]} ${f.giant ? '· Khổng lồ' : ''} ${f.fresh ? '· Loài mới' : f.best ? '· Kỷ lục' : ''}</small><small>+${money(f.reward)}${f.reward !== f.net ? ' · Trả nợ ' + (f.reward - f.net) + ' · Nhận ' + f.net : ''}</small></div>${btn('display:' + f.id, 'Trưng bày')}${btn('again', 'Câu tiếp')}`
         : `<div>${fails[f.reason]}</div>${btn('again', 'Câu tiếp')}`,
   );
 }
@@ -425,7 +462,19 @@ function update() {
 function control(value) {
   if (stage !== 'room' || r.watch || me.phase !== 'REELING') return;
   held = value;
-  safe(() => send('input', { cast: me.castKey, seq: ++inputSeq, held: value }));
+  const seq = ++inputSeq;
+  const tick = predictEdge(value, seq, clock());
+  if (me.reelSnapshot) $('#action').textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
+  if (!me.reelSnapshot) return safe(() => send('input', { cast: me.castKey, seq, held: value }));
+  const edge = { seq, held: value, tick };
+  const ready = me.reelSnapshot.ready;
+  if (batch && batch.cast === me.castKey && batch.ready === ready && batch.edges.length < 12) {
+    batch.edges.push(edge);
+  } else {
+    batch = { cast: me.castKey, ready, edges: [edge] };
+    const packet = batch;
+    safe(() => send('input', packet));
+  }
 }
 function release() {
   if (held && !toggled) control(false);
@@ -439,6 +488,10 @@ function press() {
   soundReady();
   if (r.watch) return safe(() => enter('resume'));
   if (me.phase === 'REELING') {
+    if (me.reelSnapshot && p.settings.tap) {
+      toggled = !held;
+      return control(toggled);
+    }
     toggled = false;
     return control(true);
   }
@@ -456,6 +509,7 @@ function press() {
   });
 }
 window.addEventListener('blur', stop);
+window.addEventListener('orientationchange', stop);
 window.addEventListener('pointercancel', stop);
 window.addEventListener('pointerup', release);
 document.addEventListener('visibilitychange', () => {
@@ -470,10 +524,15 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => {
   if (e.code === 'Space') release();
 });
+function rodHint() {
+  const next = requiredLevel.findIndex((level) => level > p.level);
+  const goal = next < 0 ? 'Đã mở mọi bậc cá' : 'Cấp ' + requiredLevel[next] + ' mở cá ' + ranks[next];
+  return `<p>Cần cấp ${p.level} · ${goal}</p>`;
+}
 function bait() {
   open(
     'Khay mồi · ' + total(p),
-    baits
+    rodHint() + baits
       .map(
         (b, i) =>
           `<nav>${btn('choose:' + i, b.name + ' · ' + p.stock[i] + ' viên', i === p.bait ? 'on' : '', !p.stock[i])}</nav>`,
@@ -484,18 +543,25 @@ function bait() {
 function shop() {
   open(
     'Shop mồi · ' + money(balance),
-    `<p>Tỷ lệ cá cắn theo bậc, từ Thường đến Huyền thoại. Bạn vẫn cần giật và kéo cá thành công.</p>
- <div class="grid">${baits.map((b, i) => `<article><h3>${b.name} · Còn ${p.stock[i]}</h3><p>${b.odds.map((n, j) => ranks[j] + ' ' + n + '%').join(' · ')}</p>${[1, 10, 50].map((n) => `<nav>${btn('buy:BAIT:' + i + ':' + n, n + ' viên · ' + fmt(b.price * n) + ' CĐ')}</nav>`).join('')}</article>`).join('')}</div>
+    `${rodHint()}<p>${p.level === 1 ? 'Mọi loại mồi đều chỉ câu được cá Thường. Dùng Mồi Cơm để tiết kiệm.' : 'Tỷ lệ theo cấp cần hiện tại. Mồi không mở được bậc cá đang khóa.'}</p>
+ <div class="grid">${baits.map((b, i) => `<article><h3>${b.name} · Còn ${p.stock[i]}</h3><p>${rankOdds(i, p.level).map((n, j) => ranks[j] + ' ' + fmt(+n.toFixed(1)) + '%').join(' · ')}</p>${[1, 10, 50].map((n) => `<nav>${btn('buy:BAIT:' + i + ':' + n, n + ' viên · ' + fmt(b.price * n) + ' CĐ')}</nav>`).join('')}</article>`).join('')}</div>
  ${balance < 1 ? '<p>Còn thiếu 1 Công Đức. <a href="/">Về sảnh điểm danh</a></p>' : ''}`,
     true,
   );
 }
-const spec = (x) => `Cấp ${x.level} · Kéo ×${x.pull} · Tăng căng ×${x.strain} · Giật +${x.extra / 1000}s`;
+const spec = (x) =>
+  `<div><i style="--band:${x.height * 100}%"></i>Cấp ${x.level} · Vùng bắt ${fmt(x.height * 100)}%<br>Giật +${fmt(x.extra / 1000)}s<br><b>Câu đến bậc ${ranks[maxRank(x.level)]}</b></div>`;
 function rodsPage() {
   const i = p.level;
   open(
     'Xưởng cần · ' + money(balance),
-    `<article><h3>${skins[p.skin].name}</h3><p>${spec(rods[i - 1])}</p>${i < 10 ? `<p>→ ${spec(rods[i])}</p>${btn('buy:ROD:' + i + ':1', 'Nâng cấp · ' + money(rods[i].price), 'primary')}` : 'Đã tối đa'}</article>
+    `<article><h3>${skins[p.skin].name}</h3><div class="compare">${rods
+      .slice(i - 1, i + 1)
+      .map(spec)
+      .join(
+        '',
+      )}</div>${i < 10 ? btn('buy:ROD:' + i + ':1', 'Nâng cấp · ' + money(rods[i].price), 'primary') : 'Đã tối đa'}</article>
+ <p>${requiredLevel.map((lv, j) => (i >= lv ? '✓ ' : '🔒 ') + ranks[j] + ' (cấp ' + lv + ')').join(' · ')}</p>
  <p>Mọi skin dùng chung chỉ số của cần hiện tại.</p><div class="grid">${skins
    .map(
      (
@@ -528,10 +594,22 @@ function album(zone = bookZone) {
  <nav>${select('zoneBook', zones, zone)}<b>${subset.filter((f) => p.book[f.id]).length}/${subset.length} ${p.badges[zone] ? '★ Huy hiệu vùng' : ''}</b></nav>
  <div class="grid">${subset
    .map((f) => {
-     const x = p.book[f.id],
-       best = [0, 1, 3, 3, 3][f.rank];
+     const x = p.book[f.id], locked = p.level < requiredLevel[f.rank];
+     const odds = baits.map((_, i) => rankOdds(i, p.level)[f.rank] ?? 0);
+     const best = odds.indexOf(Math.max(...odds));
      return `<article>${img(f.id, x?.showcase?.shine, x ? '' : 'shadow')}<h3>${x ? f.name + sparkle(x.showcase?.shine) : '???'}</h3><small>${ranks[f.rank]} · +${f.reward} CĐ</small>
-  ${x ? `<p>${x.count} con · Đầu tiên ${date(x.first)}</p>${x.variants ? `<p>${Object.entries(x.variants).map(([s,n]) => sparkle(s) + ' ×' + n).join(' ')}</p>` : ''}<p>Kỷ lục ${weight(x.grams)} · ${zones[x.zone]} · ${skins[x.skin].name} · ${date(x.at)}</p>${btn('display:' + f.id, p.tank.includes(f.id) ? 'Gỡ khỏi bể' : 'Trưng bày')}` : `<p>${zones[zone]} · Thử ${baits[best].name} (${baits[best].odds[f.rank]}% bậc này)</p>`}</article>`;
+  ${
+    x
+      ? `<p>${x.count} con · Hoàn hảo ${x.perfect || 0} lần · Đầu tiên ${date(x.first)}</p>${
+          x.variants
+            ? `<p>${Object.entries(x.variants)
+                .map(([s, n]) => sparkle(s) + ' ×' + n)
+                .join(' ')}</p>`
+            : ''
+        }<p>Kỷ lục ${weight(x.grams)} · ${zones[x.zone]} · ${skins[x.skin].name} · ${date(x.at)}</p>${btn('display:' + f.id, p.tank.includes(f.id) ? 'Gỡ khỏi bể' : 'Trưng bày')}`
+      : locked ? `<p>🔒 Mở ở cần cấp ${requiredLevel[f.rank]}</p>${btn('rods', 'Xưởng cần')}`
+      : `<p>${zones[zone]} · Thử ${baits[best].name} (${fmt(+odds[best].toFixed(1))}% bậc này)</p>`
+  }</article>`;
    })
    .join('')}</div>`,
     true,
@@ -574,6 +652,7 @@ function options() {
       reduced: 'Giảm chuyển động',
       signals: 'Hiện tín hiệu',
       others: 'Hiệu ứng bạn câu',
+      tap: 'Chạm để đổi hướng',
     })
       .map(
         ([k, v]) =>
@@ -738,7 +817,8 @@ async function handle(value) {
       return aquarium();
     case 'detail': {
       const x = tank[i];
-      $('#detail').textContent = species[x.id].name + sparkle(x.shine) + ' · ' + weight(x.grams) + ' · ' + date(x.at);
+      $('#detail').textContent =
+        species[x.id].name + sparkle(x.shine) + ' · ' + weight(x.grams) + ' · ' + date(x.at);
       break;
     }
   }
@@ -767,6 +847,7 @@ setInterval(() => {
 let frame = 0;
 function draw(ms) {
   requestAnimationFrame(draw);
+  if (me?.reelSnapshot) drawColumn($('#column'), clock());
   if (!p || ms - frame < (p.settings.reduced ? 100 : 32)) return;
   frame = ms;
   const canvas = $('#water');

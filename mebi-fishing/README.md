@@ -5,7 +5,18 @@
 1. Dùng Node.js 24 và chạy `npm ci` nếu chưa có thư viện. Chạy `npm run dev` ở thư mục gốc.
 2. Mở [Mebi Fishing](http://localhost:5173/mebi-fishing). Chọn **Câu một mình** để thử ở Hồ Sen hoặc **Tạo phòng** để chọn vùng, quyền truy cập và sức chứa.
 3. Để thử 2–4 người, dùng các hồ sơ trình duyệt có kho cookie riêng. Mở liên kết mời hoặc nhập mã phòng ở mỗi hồ sơ. Hai tab cùng hồ sơ dùng chung ví và ghế. Chọn **Tiếp quản** để chuyển quyền điều khiển.
-4. Chọn điểm thả trong làn, thả câu, chờ **GIẬT!**, nhấn một lần rồi giữ và nhả để điều chỉnh độ căng. Có thể dùng phím cách, cảm ứng hoặc chuột.
+4. Chọn điểm thả trong làn, thả câu, chờ **GIẬT!**, nhấn một lần rồi nhả. Giữ để nâng · Nhả để hạ · Giữ cá trong vùng xanh. Dùng phím cách hoặc nhấn vào cột hay nút chính. Có thể bật **Chạm để đổi hướng** trong Cài đặt.
+
+## Cột nước Mebi
+
+- Lượt mới có `reelVersion: 2`. Lượt đã lưu trước đó vẫn dùng luật cũ. Không cần chuyển đổi kho hoặc sổ. Cả 90 loài dùng 8 kiểu bơi theo phần số của mã cá.
+- `reeling.js` mô phỏng 60 bước/giây, ba bước mỗi nhịp máy chủ. Bảng `motion` chứa tốc độ, khoảng đổi đích theo bước, mức tăng và giảm tiến độ mỗi giây. Máy chủ thử trước đường bơi để tránh lượt thắng khi bỏ tay hoặc giữ liên tục.
+- `column.js` hiển thị trạng thái riêng và dự đoán thao tác chưa xác nhận. Chỉ máy chủ quyết định kết quả. Bắt hoàn hảo được ghi vào sổ khi cá chưa từng rời vùng, không tăng thưởng.
+- Chạy `node --test tests/fishing-reeling.test.mjs` để xem tỷ lệ thắng và thời gian trung bình cho các loài đã mở với cần cấp 1, 5, 10. Điều khiển trong bài thử là mô phỏng, không phản ánh tỷ lệ thắng của người thật.
+
+## Cấp cần và bậc cá
+
+Cần cấp 1 câu cá Thường. Các cấp 2, 4, 7 và 10 lần lượt mở thêm cá Khá hiếm, Hiếm, Sử thi và Huyền thoại. Máy chủ dùng cấp cần tại lúc thả câu. Tỷ lệ mồi phân bổ lại theo trọng số các bậc đã mở. Đàn cá di cư, skin và dạng lấp lánh không mở khóa bậc cá. Lượt đã thả trước phiên bản cấu hình 3 giữ cách chọn cá cũ.
 
 Dữ liệu ví cục bộ chỉ tồn tại trong tiến trình máy chủ thử nghiệm. Trên Worker, khách dùng phiên đăng nhập của hệ thống và danh tính ví MERIT.
 

@@ -103,6 +103,7 @@ try {
       for (const [width, height] of [
         [1440, 900],
         [768, 1024],
+        [844, 390],
         [390, 844],
         [360, 800],
       ]) {
@@ -114,7 +115,15 @@ try {
         });
         await wait(70);
         assert(await evaluate('document.documentElement.scrollWidth<=innerWidth'), stage + width);
-        if (width === 360 || width === 1440)
+        if (stage === 'reel')
+          assert(
+            await evaluate(`['#column','.glass','.gauge','#action'].every(sel=>{
+          const r=document.querySelector(sel).getBoundingClientRect();
+          return r.height>=56 && r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth
+        })`),
+            'column ' + width,
+          );
+        if (width === 360 || width === 1440 || (stage === 'reel' && width === 844))
           await writeFile(
             new URL(`../dist/fishing-${stage}-${width}.png`, import.meta.url),
             Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
@@ -139,13 +148,40 @@ try {
     await until("document.querySelector('#action').textContent==='GIẬT!'", 'bite');
     const space = (type) => cdp('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space' });
     await space('keyDown');
+    await until("document.querySelector('#action').textContent==='Giữ để nâng'", 'hook');
     await space('keyUp');
-    await until("document.querySelector('#action').textContent==='Giữ để kéo'", 'hook');
-    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-    await wait(2400);
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
-    await wait(1150);
-    await op('toggle');
+    await layouts('reel');
+    const pos = await evaluate(
+      "(()=>{const r=document.querySelector('.glass').getBoundingClientRect();return {x:r.x+20,y:r.y+60}})()",
+    );
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...pos, button: 'left', clickCount: 1 });
+    await until("document.querySelector('#action').textContent==='Nhả để hạ'", 'mouse');
+    await cdp('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: 1,
+      y: 1,
+      button: 'left',
+      clickCount: 1,
+    });
+    // Drive only visible controls using the observed band and fish centres.
+    let down = false,
+      prev = 0.28,
+      prevTime = Date.now();
+    for (let i = 0; i < 350; i++) {
+      const view = await evaluate(`(()=>{const c=document.querySelector('#column');
+        if(c.hidden)return null;
+        return ['--y','--f'].map(k=>1-parseFloat(c.style.getPropertyValue(k))/100)})()`);
+      if (!view) break;
+      const now = Date.now(),
+        speed = ((view[0] - prev) * 1000) / Math.max(1, now - prevTime);
+      const next = view[0] + speed * 0.19 < view[1];
+      if (next !== down) await space(next ? 'keyDown' : 'keyUp');
+      down = next;
+      prev = view[0];
+      prevTime = now;
+      await wait(50);
+    }
+    await space('keyUp');
     await until("!!document.querySelector('#result img')", 'catch');
     const earned = await evaluate("document.querySelector('#wallet').textContent");
     assert.match(earned, /\b(4|8|12|16|20|32|48) Công Đức/);
@@ -154,6 +190,7 @@ try {
     await until("!!document.querySelector('.tank img')", 'aquarium');
     await op('close');
     await op('shop');
+    assert.match(await evaluate("document.querySelector('dialog').innerText"), /Thường 100%/);
     await op('buy:BAIT:0:1');
     await op('pay');
     await op('choose:0');
@@ -161,10 +198,15 @@ try {
     assert.match(await evaluate("document.querySelector('dialog h2').textContent"), /1\/90/);
     await click('.shine-guide summary');
     await layouts('shine');
-    assert.equal(await evaluate("new Set([...document.querySelectorAll('.shine-guide img')].map(i=>i.src)).size"), 6);
+    assert.equal(
+      await evaluate("new Set([...document.querySelectorAll('.shine-guide img')].map(i=>i.src)).size"),
+      6,
+    );
     assert.equal(await evaluate("document.querySelectorAll('dialog article').length"), 15);
-    await op('close');
-    await op('rods');
+    assert.equal(await evaluate("document.querySelectorAll('dialog article [data-op=rods]').length"), 10);
+    await click('dialog article [data-op=rods]');
+    assert.match(await evaluate("document.querySelector('dialog').innerText"), /Huyền thoại \(cấp 10\)/);
+    await layouts('rods');
     await op('try:3');
     await wait(200);
     await op('close');
@@ -239,7 +281,21 @@ try {
     await wait(1200);
     for (const run of [evaluate, ...guests.map((x) => x.other)])
       assert.match(await run("document.querySelector('#action').textContent"), /Thu cần/);
-    await click('#action');
+    await Promise.all(
+      [evaluate, ...guests.map((x) => x.other)].map(async (run) => {
+        for (let i = 0; i < 110; i++) {
+          if (await run("document.querySelector('#action').textContent==='GIẬT!'")) {
+            await run("document.querySelector('#action').click()");
+            return;
+          }
+          await wait(90);
+        }
+        throw Error('Missed multiplayer bite');
+      }),
+    );
+    await wait(350);
+    for (const run of [evaluate, ...guests.map((x) => x.other)])
+      assert(await run("document.querySelectorAll('#column:not([hidden])').length===1"));
     for (const guest of guests)
       await call('Target.disposeBrowserContext', { browserContextId: guest.browserContextId });
     browser.close();

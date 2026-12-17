@@ -483,6 +483,15 @@ export function paint(canvas, room, point, now, settings, preview = false) {
       own,
       settings.reduced || (!own && !settings.others),
     );
+    if (!own && m.phase === 'REELING') {
+      rect('#063b50', x - 32, h * 0.67, 64, 19, 9);
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.fillText('Đang kéo', x, h * 0.67 + 13);
+    }
+    if (m.result?.perfect && now - m.result.at < 1400)
+      ring(x, 288, settings.reduced ? 45 : 22 + (now - m.result.at) / 25, '#ffda52', 4);
     if (m.result?.id && now - m.result.at < 2400) {
       const f = Math.min(1, (now - m.result.at) / 900);
       creature(

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { fishing } from '../mebi-fishing/service.js';
 import { advance, cast, hook, migration, roll, step, record } from '../mebi-fishing/engine.js';
-import { config, baits, rods, fish, skins, shines, exhibit } from '../mebi-fishing/catalog.js';
+import { config, baits, rods, fish, skins, shines, exhibit, rankOdds } from '../mebi-fishing/catalog.js';
 import { localMerit } from '../scripts/local-merit.mjs';
 import { fishingApi } from '../mebi-fishing/api.js';
 import { HUB } from '../src/bank-store.js';
@@ -56,6 +56,42 @@ function changeCast(db, code, id, change) {
   change(data.people.find((m) => m.id === id).cast);
   db.prepare('UPDATE fish_rooms SET data=? WHERE code=?').run(JSON.stringify(data), code);
 }
+test('private V2 inputs, last bait, reconnect and lost track without payout', (t) => {
+  const { client, db, wallet, go, time } = setup(t);
+  const a = client('a'), b = client('b');
+  const code = a('create', room).room.code;
+  b('join', { code, zone: 0 });
+  const stored = JSON.parse(db.prepare('SELECT data FROM fish_players WHERE id=?').get('a').data);
+  stored.stock[0] = 1;
+  db.prepare('UPDATE fish_players SET data=? WHERE id=?').run(JSON.stringify(stored), 'a');
+  const cast = player(a('cast', { point })).castKey;
+  go(600);
+  assert.equal(a('poll').profile.stock[0], 0);
+  changeCast(db, code, 'a', (s) => hook(s, time()));
+  go(2000);
+  const ready = time();
+  const packet = { cast, ready, edges: [{ seq: 1, held: true, tick: 0 }, { seq: 2, held: false, tick: 0 }] };
+  const state = player(a('input', packet)).reelSnapshot;
+  assert.deepEqual(state.edges.map(e => e.tick), [0, 1]);
+  assert.equal(player(a('input', packet)).reelSnapshot.edges.length, 2);
+  assert.throws(() => b('input', packet));
+  assert(!b('poll').room.people.some(m => m.reelSnapshot));
+  go(10000);
+  const back = player(a('input', { cast, ready, held: true, seq: 3 })).reelSnapshot;
+  assert.equal(back.castId, cast);
+  assert.equal(back.held, false);
+  assert.equal(back.ready, ready + 7500);
+  assert.equal(back.tick, 150);
+  changeCast(db, code, 'a', (s) => Object.assign(s.reel, { f: 0.9, y: 0.12, p: 0.01 }));
+  go(50);
+  const out = a('poll');
+  assert.equal(player(out).result.reason, 'lostTrack');
+  assert.equal(out.profile.stock[0], 0);
+  assert.equal(wallet.balance('a'), 0);
+  assert.deepEqual(out.profile.book, {});
+  go(1600);
+  assert.throws(() => a('cast', { point }), /BAIT_EMPTY/);
+});
 test('rooms of each size admit only one player per remaining seat', (t) => {
   const { client } = setup(t);
   for (const size of [1, 2, 3, 4]) {
@@ -84,7 +120,8 @@ test('lighthouse requires every starting angler and excludes late joiners', (t) 
     send('poll');
     changeCast(db, code, id, (cast) => {
       hook(cast, time());
-      Object.assign(cast, { p: 99.99, held: true, input: time() });
+      cast.last = cast.ready = time();
+      cast.reel.p = 99.99;
     });
     go(50);
     const result = send('poll');
@@ -118,6 +155,40 @@ test('invalid cast after splash refunds the consumed bait exactly once', (t) => 
   assert.equal(wallet.balance('a'), 0);
 });
 const player = (s) => s.room.people.find((x) => x.key === s.room.me);
+test('rod gates apply in all zones with every bait and preserve the unlocked weights', () => {
+  const caps = [0, 1, 1, 2, 2, 2, 3, 3, 3, 4];
+  for (const { level } of rods) {
+    const cap = caps[level - 1];
+    for (const [bait, item] of baits.entries()) {
+      const odds = rankOdds(bait, level);
+      assert.equal(odds.length, cap + 1);
+      assert.ok(Math.abs(odds.reduce((a, b) => a + b, 0) - 100) < 1e-9);
+      for (let zone = 0; zone < 6; zone++) {
+        let start = 0;
+        for (const [rank, pct] of odds.entries()) {
+          assert.ok(Math.abs(pct / odds[0] - item.odds[rank] / item.odds[0]) < 1e-9);
+          const f = roll(zone, bait, 0, level, false, () => (start + pct / 2) / 100);
+          assert.equal(f.rank, rank);
+          start += pct;
+        }
+        assert.equal(roll(zone, bait, 0, level, false, () => 1 - Number.EPSILON).rank, cap);
+      }
+    }
+  }
+});
+test('rod is fixed at cast time, including for shiny fish and pre-update casts', () => {
+  for (const old of [false, true]) {
+    const p = { level: 1, skin: 0, bait: 3, stock: [0, 0, 0, 2], tried: true };
+    const a = cast(p, 2, point, 0);
+    if (old) a.version = 2;
+    a.draws.fill(0.9999);
+    p.level = 10;
+    advance(a, p, 600);
+    assert.equal(a.fish.rank, old ? 4 : 0);
+    assert.equal(a.fish.shine, 6);
+    assert.equal(p.stock[3], 1);
+  }
+});
 test('fish catalog, bait distribution, migration windows and weight extremes', () => {
   assert.equal(fish.length, 90);
   assert.equal(new Set(fish.map((f) => f.name)).size, 90);
@@ -139,20 +210,20 @@ test('fish catalog, bait distribution, migration windows and weight extremes', (
       100,
     );
     const counts = [0, 0, 0, 0, 0];
-    for (let j = 0; j < 25000; j++) counts[roll(0, i, 100000, false, rng).rank]++;
+    for (let j = 0; j < 25000; j++) counts[roll(0, i, 100000, 10, false, rng).rank]++;
     counts.forEach((n, k) => assert.ok(Math.abs(n / 250 - b.odds[k]) < 1.1));
   }
-  assert.equal(roll(0, 0, 0, false, () => 0).grams, 50);
-  assert.equal(roll(5, 0, 0, false, () => 0.9999999999).grams, 150000);
+  assert.equal(roll(0, 0, 0, 1, false, () => 0).grams, 50);
+  assert.equal(roll(5, 0, 0, 10, false, () => 0.9999999999).grams, 150000);
   let swarm = 0;
-  for (let i = 0; i < 10000; i++) if (roll(0, 0, 0, true, rng).id === 'F01') swarm++;
+  for (let i = 0; i < 10000; i++) if (roll(0, 0, 0, 1, true, rng).id === 'F01') swarm++;
   assert.ok(Math.abs(swarm - 30000 / 7) < 200);
 });
 test('shine probabilities, reward multipliers and rarest aquarium specimen', () => {
   const counts = shines.map(() => 0);
   for (let i = 0; i < 1000; i++) {
     const draws = [0.999, 0.999, 0, (i + 0.5) / 1000];
-    const caught = roll(5, 0, 100000, false, () => draws.shift());
+    const caught = roll(5, 0, 100000, 10, false, () => draws.shift());
     assert.equal(caught.id, 'F90');
     assert.equal(caught.reward, [80, 160, 240, 320, 400, 640, 960][caught.shine]);
     counts[caught.shine]++;
@@ -169,18 +240,8 @@ test('shine probabilities, reward multipliers and rarest aquarium specimen', () 
   assert.deepEqual(p.book.F01.variants, { 1: 1, 6: 2 });
   assert.deepEqual(exhibit(p.book, 'F01'), { id: 'F01', shine: 6, grams: 90, at: 3 });
 });
-test('fixed 50ms simulation and safe manual level-one play for every rarity', () => {
-  for (let i = 0; i < 5; i++) {
-    const a = { rod: rods[0], strain: config.strain[i], pull: config.pull[i] };
-    hook(a, 0);
-    let reason;
-    while (!reason) {
-      a.held = a.t < 65 && !(a.steps % 80 >= 57 && a.steps % 80 <= 79);
-      reason = step(a);
-    }
-    assert.equal(reason, 'landed');
-  }
-  const a = { rod: rods[0], strain: 11, pull: 20 };
+test('casts already in progress before V2 retain legacy physics', () => {
+  const a = { rod: { strain: 1, pull: 1 }, strain: 11, pull: 20 };
   hook(a, 0);
   Object.assign(a, { held: true, t: 100, high: 11, p: 99.99 });
   assert.equal(step(a), 'broken');
@@ -340,19 +401,15 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
     state = player(await call('poll'));
   } while (state.phase === 'CASTING' || state.phase === 'WAITING');
   assert.equal(state.phase, 'BITE');
-  await call('hook', { cast: castId });
+  const hooked = player(await call('hook', { cast: castId }));
+  assert.equal(hooked.reelSnapshot.ready, now + 2000);
+  assert.equal(hooked.reelSnapshot.p, 35);
   let seq = 0;
   const input = () => call('input', { cast: castId, held: true, seq: ++seq });
-  for (let i = 0; i < 10; i++) {
-    await input();
-    now += 250;
-  }
-  await call('input', { cast: castId, held: false, seq: ++seq });
-  now += 1000;
-  for (let i = 0; i < 9; i++) {
-    await input();
-    now += 250;
-  }
+  const hookedRoom = JSON.parse(sql.exec('SELECT data FROM fish_rooms').toArray()[0].data);
+  hookedRoom.people[0].cast.reel.p = 99.99;
+  sql.exec('UPDATE fish_rooms SET data=? WHERE code=?', JSON.stringify(hookedRoom), row.code);
+  now += 2050;
   sql.exec(
     "CREATE TRIGGER reject_wallet BEFORE INSERT ON bank_log WHEN NEW.kind='FISHING_CATCH_REWARD' BEGIN SELECT RAISE(ABORT,'failure');END;",
   );
@@ -361,6 +418,8 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   const out = await input(),
     caught = player(out).result;
   assert.equal(caught.shine, 6);
+  assert.equal(caught.perfect, true);
+  assert.equal(out.profile.book[caught.id].perfect, 1);
   assert.equal(caught.reward, 48);
   assert.equal(out.balance, caught.reward);
   assert.equal(out.profile.stock[0], 49);

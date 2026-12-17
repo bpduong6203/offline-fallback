@@ -1,7 +1,8 @@
 export const zones = ['Hồ Sen', 'Suối Trúc', 'Rừng Đước', 'Vịnh San Hô', 'Biển Giông', 'Vực Ánh Trăng'];
 export const ranks = ['Thường', 'Khá hiếm', 'Hiếm', 'Sử thi', 'Huyền thoại'];
+export const requiredLevel = [1, 2, 4, 7, 10];
 export const config = {
-  version: 2,
+  version: 3,
   starter: 50,
   flight: 600,
   cooldown: 1500,
@@ -16,8 +17,6 @@ export const config = {
   heartbeat: 500,
   rewards: [4, 8, 16, 32, 80],
   reaction: [2400, 2100, 1900, 1700, 1500],
-  strain: [11, 13, 15, 17, 19],
-  pull: [20, 18, 16, 14, 12],
 };
 // Independent of species, rank and bait. Chance is in thousandths.
 export const shines = [
@@ -35,11 +34,18 @@ export const baits = [
   ['Tôm Tươi', 3, [22, 32, 29, 13, 4]],
   ['Mực Phát Sáng', 5, [10, 20, 35, 25, 10]],
 ].map(([name, price, odds]) => ({ name, price, odds }));
+
+export const maxRank = (level) => requiredLevel.findLastIndex((min) => level >= min);
+// Keep the bait's relative weights among unlocked ranks.
+export function rankOdds(bait, level) {
+  const weights = baits[bait].odds.slice(0, maxRank(level) + 1);
+  const total = weights.reduce((sum, n) => sum + n, 0);
+  return weights.map((n) => (100 * n) / total);
+}
 export const rods = [0, 50, 100, 200, 350, 550, 800, 1100, 1500, 2000].map((price, i) => ({
   level: i + 1,
   price,
-  pull: (100 + i * 4) / 100,
-  strain: (100 - i * 3) / 100,
+  height: (240 + 15 * i) / 1000,
   extra: i * 50,
 }));
 export const skins = [
@@ -173,6 +179,7 @@ export const weight = (g) =>
 export const total = (p) => p.stock.reduce((sum, x) => sum + x, 0);
 export const signals = ['👏', '🎉', '❤️', '👋', '🐟'];
 export const fails = {
+  lostTrack: 'Cá thoát rồi! Thử nhấp nhẹ để giữ vùng xanh ngang cá.',
   early: 'Thu cần sớm. Chờ phao chìm rồi giật nhé!',
   late: 'Cá nhả mồi. Giật ngay khi thấy tín hiệu!',
   broken: 'Đứt dây! Thả nút kéo khi độ căng gần 80.',

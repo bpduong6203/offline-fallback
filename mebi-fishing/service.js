@@ -1,6 +1,7 @@
 import { config as c, zones, signals, baits, skins, rods, exhibit } from './catalog.js';
 import { advance, cast, hook, migration, record, resume, snapshot } from './engine.js';
 import { check } from '../src/bank-engine.js';
+import { inputEdge, resetInput } from './reeling.js';
 
 const uuid = () => crypto.randomUUID();
 const code = () =>
@@ -86,12 +87,14 @@ function finish(ctx, r, m, reason, at) {
     s.gross += caught.reward;
     s.net += net;
     s.paid += caught.reward - net;
-    if (!s.heavy || caught.grams > s.heavy.grams) s.heavy = { id: caught.id, grams: caught.grams, shine: caught.shine };
+    if (!s.heavy || caught.grams > s.heavy.grams)
+      s.heavy = { id: caught.id, grams: caught.grams, shine: caught.shine };
     challenge(r, m, at, ctx.user);
   }
   ctx.log('cast:' + a.key, m.id, reason, {
     ...result,
     version: a.version,
+    reelVersion: a.reelVersion ?? 1,
     zone: a.zone,
     skin: a.skin,
     bait: a.bait,
@@ -197,11 +200,20 @@ function command(ctx, p, r, m, b, now) {
       check(a.phase === 'BITE', 'Chờ phao chìm rồi giật');
       hook(a, now);
     } else if (b.op === 'input') {
-      check(a.phase === 'REELING' && typeof b.held === 'boolean', 'Chưa thể kéo');
-      check(Number.isSafeInteger(b.seq) && b.seq > (a.seq || 0), 'Thao tác đã cũ');
-      a.held = b.held;
-      a.seq = b.seq;
-      a.input = now;
+      check(a.phase === 'REELING', 'Chưa thể kéo');
+      // An in-flight packet sent before a pause must not raise the band on reconnect.
+      if (a.reel && b.ready != null && b.ready !== a.ready) return;
+      const edges = a.reel && b.edges ? b.edges : [b];
+      check(Array.isArray(edges) && edges.length > 0 && edges.length <= 12, 'Gói thao tác không hợp lệ');
+      for (const edge of edges) {
+        check(
+          typeof edge?.held === 'boolean' && Number.isSafeInteger(edge.seq) && edge.seq > 0,
+          'Lệnh không hợp lệ',
+        );
+        if (edge.seq <= (a.seq || 0)) continue;
+        check(!a.reel || a.reel.edges.length < 12, 'Thao tác quá nhanh');
+        inputEdge(a, edge, now);
+      }
     } else finish(ctx, r, m, a.used ? 'early' : 'cancel', now);
   } else if (b.op === 'leave') depart(ctx, r, m, now);
   else if (b.op === 'signal') {
@@ -353,6 +365,7 @@ export function fishing(sql, id, b, now, bank) {
   };
   const p = user(id),
     op = b.op;
+  p.settings.tap ??= false;
   function load(code) {
     if (!code) return;
     if (!rooms.has(code)) {
@@ -393,7 +406,7 @@ export function fishing(sql, id, b, now, bank) {
   } else if (op === 'resume') {
     if (m) {
       m.tab = b.tab;
-      if (m.cast) m.cast.held = false;
+      if (m.cast) resetInput(m.cast);
     }
   } else if (op === 'create') {
     check(!p.room, 'Bạn đang trong phòng khác');
