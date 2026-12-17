@@ -3,6 +3,9 @@ import {
   zones,
   fish,
   shines,
+  baseShine,
+  shinePool,
+  shineWeights,
   exhibit,
   species,
   baits,
@@ -35,11 +38,16 @@ const btn = (op, label, cls = '', disabled = false) =>
   `<button type="button" class="${cls}" data-op="${op}" ${disabled ? 'disabled' : ''}>${label}</button>`;
 const img = (id, shine = 0, cls = '') => `<img alt="" class="${cls}" src="${icon(id, shine)}">`;
 const sparkle = (s) => (s ? ' ✦ ' + shines[s].name : '');
+const shineRate = (skin) => fmt((baseShine + skin.shineBonus) / 10) + '%';
+const skinEffect = (skin) => skin.shineBonus
+  ? '✦ Lấp lánh +' + fmt(skin.shineBonus / 10) + '% · Tổng ' + shineRate(skin)
+  : '✦ Lấp lánh cơ bản ' + shineRate(skin);
 const shineGuide = () => `<details class="shine-guide"><summary>✦ 6 dạng lấp lánh · Thưởng đến ×12</summary>
+<p><b>${skins[p.skin].name} · ${skinEffect(skins[p.skin])}</b></p>
 <p>Mọi loài đều có thể lấp lánh. Bể ưu tiên dạng hiếm nhất bạn đã bắt.</p>
 <div>${shines
   .slice(1)
-  .map((s, i) => `<span>${img('F01', i + 1)}<b>${s.name}</b>${fmt(s.chance / 10)}% · ×${s.multiplier}</span>`)
+  .map((s, i) => `<span>${img('F01', i + 1)}<b>${s.name}</b>${fmt(100 * shineWeights[p.skin][i + 1] / shinePool)}% · ×${s.multiplier}</span>`)
   .join('')}</div></details>`;
 const select = (id, list, value = 0) =>
   `<select id="${id}">${list.map((x, i) => `<option value="${i}" ${i === value ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
@@ -624,19 +632,19 @@ function rodsPage() {
   const i = p.level;
   open(
     'Xưởng cần · ' + money(balance),
-    `<article><h3>${skins[p.skin].name}</h3><div class="compare">${rods
+    `<article><h3>${skins[p.skin].name}</h3><p>${skinEffect(skins[p.skin])}</p><div class="compare">${rods
       .slice(i - 1, i + 1)
       .map(spec)
       .join(
         '',
       )}</div>${i < 10 ? btn('buy:ROD:' + i + ':1', 'Nâng cấp · ' + money(rods[i].price), 'primary') : 'Đã tối đa'}</article>
  <p>${requiredLevel.map((lv, j) => (i >= lv ? '✓ ' : '🔒 ') + ranks[j] + ' (cấp ' + lv + ')').join(' · ')}</p>
- <p>Mọi skin dùng chung chỉ số của cần hiện tại.</p><div class="grid">${skins
+ <p>Chỉ skin đang trang bị tăng tỷ lệ lấp lánh. Hiệu ứng không cộng dồn.</p><div class="grid">${skins
    .map(
      (
        x,
        i,
-     ) => `<article><h3>${x.name}</h3><small>${x.rarity}</small><div style="margin:16px 0;border-top:7px dashed ${x.color}"></div>
+     ) => `<article><h3>${x.name}</h3><small>${x.rarity}</small><p>${skinEffect(x)}</p><div style="margin:16px 0;border-top:7px dashed ${x.color}"></div>
  ${btn('try:' + i, 'Xem thử')} ${p.skins.includes(i) ? btn('equip:' + i, p.skin === i ? 'Đang dùng' : i ? 'Trang bị' : 'Dùng mặc định', '', p.skin === i) : btn('buy:SKIN:' + i + ':1', fmt(x.price) + ' CĐ', 'primary')}</article>`,
    )
    .join('')}</div>`,
@@ -649,7 +657,7 @@ function confirm(kind, item, qty) {
   choice = { kind, item, qty, version: config.version };
   open(
     'Xác nhận mua',
-    `<h3>${x.name || 'Nâng cần cấp ' + x.level} × ${qty}</h3>${kind === 'ROD' ? `<p>${spec(rods[item - 1])}<br>→ ${spec(x)}</p>` : ''}<p>Giá ${money(price)}</p><p>Số dư ${fmt(balance)} → ${balance >= price ? money(balance - price) : 'Còn thiếu ' + money(price - balance)}</p>
+    `<h3>${x.name || 'Nâng cần cấp ' + x.level} × ${qty}</h3>${kind === 'SKIN' ? `<p>${skinEffect(x)}</p>` : ''}${kind === 'ROD' ? `<p>${spec(rods[item - 1])}<br>→ ${spec(x)}</p>` : ''}<p>Giá ${money(price)}</p><p>Số dư ${fmt(balance)} → ${balance >= price ? money(balance - price) : 'Còn thiếu ' + money(price - balance)}</p>
  <nav>${btn(kind === 'BAIT' ? 'shop' : 'rods', 'Quay lại')}${btn('pay', 'Xác nhận', 'primary', balance < price || (!!me && me.phase !== 'IDLE'))}</nav>`,
   );
 }
@@ -853,7 +861,7 @@ async function handle(value) {
       return rodsPage();
     case 'try':
       previewSkin = i;
-      return open(skins[i].name, `<canvas class="preview"></canvas><nav>${btn('rods', 'Về xưởng')}</nav>`);
+      return open(skins[i].name, `<p>${skinEffect(skins[i])}</p><canvas class="preview"></canvas><nav>${btn('rods', 'Về xưởng')}</nav>`);
     case 'buy':
       return confirm(arg, +idx, +n);
     case 'pay': {

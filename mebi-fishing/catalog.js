@@ -2,7 +2,7 @@ export const zones = ['Hồ Sen', 'Suối Trúc', 'Rừng Đước', 'Vịnh San
 export const ranks = ['Thường', 'Khá hiếm', 'Hiếm', 'Sử thi', 'Huyền thoại'];
 export const requiredLevel = [1, 2, 4, 7, 10];
 export const config = {
-  version: 3,
+  version: 4,
   starter: 50,
   flight: 600,
   cooldown: 1500,
@@ -48,6 +48,9 @@ export const rods = [0, 50, 100, 200, 350, 550, 800, 1100, 1500, 2000].map((pric
   height: (240 + 15 * i) / 1000,
   extra: i * 50,
 }));
+// One bonus per rarity, in thousandths, capped at one percentage point.
+const shineBonuses = [0, 1, 2, 4, 6, 8, 10];
+export const baseShine = shines.slice(1).reduce((sum, s) => sum + s.chance, 0);
 export const skins = [
   ['Tre Mộc', 0, '#bc803b', 'Mặc định'],
   ['Nắng Hạ', 150, '#ff9224'],
@@ -67,7 +70,14 @@ export const skins = [
   price,
   color,
   rarity: rarity || ranks[Math.floor((i - 1) / 2)],
+  shineBonus: shineBonuses[Math.ceil(i / 2)],
 }));
+// Preserve the relative rarity of the six variants. Integer weights keep
+// the client percentages and the server's single random draw in sync.
+export const shinePool = 1000 * baseShine;
+export const shineWeights = skins.map(({ shineBonus }) =>
+  shines.map(({ chance }, i) => i ? chance * (baseShine + shineBonus) : (chance - shineBonus) * baseShine),
+);
 export const fish = [
   ['F01', 0, 'Rô đồng', 0, 50, 350],
   ['F02', 0, 'Diếc bạc', 0, 80, 450],

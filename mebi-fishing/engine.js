@@ -1,4 +1,4 @@
-import { config as c, fish, rankOdds, rods, shines, species } from './catalog.js';
+import { config as c, fish, rankOdds, rods, shines, shinePool, shineWeights, species } from './catalog.js';
 import { startReel, reelStep, reelSnapshot, resetInput, reelHz } from './reeling.js';
 
 export const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
@@ -10,7 +10,11 @@ export function migration(zone, now) {
   const visitors = fish.filter((f) => f.zone === zone && f.rank <= 1);
   return { id: visitors[(slot + zone * 3) % visitors.length].id, until: start + 90000 };
 }
-export function roll(zone, bait, now, level, tutorial = false, rng = random) {
+export function rollShine(skin, draw) {
+  let ticket = Math.floor(draw * shinePool);
+  return shineWeights[skin].findIndex((weight) => (ticket -= weight) < 0);
+}
+export function roll(zone, bait, now, level, tutorial = false, rng = random, skin = 0) {
   const odds = rankOdds(bait, level);
   let roll = rng() * 100;
   let rank = 0;
@@ -21,8 +25,7 @@ export function roll(zone, bait, now, level, tutorial = false, rng = random) {
     .flatMap((f) => (f.id === event?.id ? [f, f, f] : [f]));
   const f = choices[Math.floor(rng() * choices.length)];
   const grams = f.min + Math.floor((f.max - f.min + 1) * rng() ** 2);
-  let ticket = Math.floor(rng() * 1000);
-  const shine = shines.findIndex((s) => (ticket -= s.chance) < 0);
+  const shine = rollShine(skin, rng());
   const reward = f.reward * shines[shine].multiplier;
   return { id: f.id, grams, giant: (grams - f.min) / (f.max - f.min) >= 0.95, reward, rank, shine };
 }
@@ -109,7 +112,7 @@ export function advance(a, p, now) {
     const rng = () => a.draws?.[i++] ?? random();
     // Already airborne before the upgrade gates shipped: preserve the original pool.
     const level = a.version >= 3 ? a.rod.level : rods.length;
-    const f = roll(a.zone, a.bait, a.water, level, !p.tried, rng);
+    const f = roll(a.zone, a.bait, a.water, level, !p.tried, rng, a.version >= 4 ? a.skin : 0);
     p.tried = true;
     const bite = a.water + c.wait + Math.floor(c.jitter * rng());
     Object.assign(a, {

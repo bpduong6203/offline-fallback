@@ -20,6 +20,8 @@
 
 Cần cấp 1 câu cá Thường. Các cấp 2, 4, 7 và 10 lần lượt mở thêm cá Khá hiếm, Hiếm, Sử thi và Huyền thoại. Máy chủ dùng cấp cần tại lúc thả câu. Tỷ lệ mồi phân bổ lại theo trọng số các bậc đã mở. Đàn cá di cư, skin và dạng lấp lánh không mở khóa bậc cá. Lượt đã thả trước phiên bản cấu hình 3 giữ cách chọn cá cũ.
 
+Từ phiên bản cấu hình 4, skin đang trang bị lúc thả câu tăng tổng tỷ lệ lấp lánh từ mức cơ bản 18,5% lên tối đa 19,5%. Các skin không cộng dồn. Sáu dạng lấp lánh giữ nguyên tỷ trọng tương đối.
+
 Dữ liệu ví cục bộ chỉ tồn tại trong tiến trình máy chủ thử nghiệm. Trên Worker, khách dùng phiên đăng nhập của hệ thống và danh tính ví MERIT.
 
 ## Tích hợp và lưu trữ

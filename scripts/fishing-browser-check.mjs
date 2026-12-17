@@ -256,6 +256,7 @@ try {
     await op('book');
     assert.match(await evaluate("document.querySelector('dialog h2').textContent"), /1\/90/);
     await click('.shine-guide summary');
+    assert.match(await evaluate("document.querySelector('.shine-guide').textContent"), /18,5%/);
     await layouts('shine');
     assert.equal(
       await evaluate("new Set([...document.querySelectorAll('.shine-guide img')].map(i=>i.src)).size"),
@@ -266,7 +267,9 @@ try {
     await click('dialog article [data-op=rods]');
     assert.match(await evaluate("document.querySelector('dialog').innerText"), /Huyền thoại \(cấp 10\)/);
     await layouts('rods');
+    assert.match(await evaluate("document.querySelector('dialog').textContent"), /Lấp lánh \+1% · Tổng 19,5%/);
     await op('try:3');
+    assert.match(await evaluate("document.querySelector('dialog').textContent"), /Lấp lánh \+0,2% · Tổng 18,7%/);
     await wait(200);
     await op('close');
     await op('leave');

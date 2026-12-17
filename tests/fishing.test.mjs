@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { fishing } from '../mebi-fishing/service.js';
-import { advance, cast, hook, migration, roll, step, record } from '../mebi-fishing/engine.js';
-import { config, baits, rods, fish, skins, shines, exhibit, rankOdds } from '../mebi-fishing/catalog.js';
+import { advance, cast, hook, migration, roll, rollShine, step, record } from '../mebi-fishing/engine.js';
+import { config, baits, rods, fish, skins, shines, shinePool, exhibit, rankOdds } from '../mebi-fishing/catalog.js';
 import { localMerit } from '../scripts/local-merit.mjs';
 import { fishingApi } from '../mebi-fishing/api.js';
 import { HUB } from '../src/bank-store.js';
@@ -219,6 +219,33 @@ test('fish catalog, bait distribution, migration windows and weight extremes', (
   for (let i = 0; i < 10000; i++) if (roll(0, 0, 0, 1, true, rng).id === 'F01') swarm++;
   assert.ok(Math.abs(swarm - 30000 / 7) < 200);
 });
+test('skin rarity boosts total shine odds by at most one percentage point', () => {
+  const bonuses = [0, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 10, 10];
+  assert.equal(skins.length, bonuses.length);
+  assert.equal(shinePool, 185000);
+  for (const [i, bonus] of bonuses.entries()) {
+    const counts = shines.map(() => 0);
+    for (let t = 0; t < shinePool; t++) counts[rollShine(i, (t + 0.5) / shinePool)]++;
+    assert.equal(counts[0], (815 - bonus) * 185);
+    assert.deepEqual(counts.slice(1), [100, 50, 20, 10, 4, 1].map(n => n * (185 + bonus)));
+  }
+});
+
+test('only the skin equipped at cast time counts and older casts retain original odds', () => {
+  const p = { level: 1, skin: 12, skins: skins.map((_, i) => i), bait: 0, stock: [3, 0, 0, 0], tried: true };
+  const equipped = cast(p, 0, point, 0), legacy = cast(p, 0, point, 0);
+  legacy.version = 3;
+  p.skin = 0;
+  const plain = cast(p, 0, point, 0);
+  for (const a of [equipped, legacy, plain]) {
+    a.draws = [0, 0, 0.5, 0.81, 0.5, 0];
+    advance(a, p, a.water);
+  }
+  assert.equal(plain.fish.shine, 0);
+  assert.deepEqual(plain.fish, legacy.fish);
+  assert.deepEqual(equipped.fish, { ...plain.fish, shine: 1, reward: plain.fish.reward * shines[1].multiplier });
+});
+
 test('shine probabilities, reward multipliers and rarest aquarium specimen', () => {
   const counts = shines.map(() => 0);
   for (let i = 0; i < 1000; i++) {
