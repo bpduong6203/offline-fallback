@@ -1,8 +1,9 @@
 import {policy,advance,customer,overview,totals,pay,lend,transferQuote,preview,points,dateVN,check,BankError} from './bank-engine.js';
 import {quote,validStake} from '../mebi-battleship/rules.js';
 import {fishing} from '../mebi-fishing/service.js';
+import {dailySchema} from './daily-schema.js';
 export const HUB='mebi-bank:v1';
-const tables=['merit_balance','merit_debt','merit_transactions','merit_reward_cooldowns','merit_fortune','daily_receipts','tea_save','tea_archives','naval_inventory','naval_receipts'];
+const tables=['merit_balance','merit_debt','merit_transactions','merit_reward_cooldowns','merit_fortune','daily_receipts','daily_calendar','tea_save','tea_archives','naval_inventory','naval_receipts'];
 const tablePattern=new RegExp('\\b('+tables.join('|')+')\\b','g');
 const one=(sql,q,...args)=>sql.exec(q,...args).toArray()[0];
 const parse=row=>row?JSON.parse(row.data):null;
@@ -288,7 +289,7 @@ function importWallet(storage,source,data,Profile,now){
  new Profile({storage:db});
  db.sql.exec(`CREATE TABLE IF NOT EXISTS tea_save (id INTEGER PRIMARY KEY,data TEXT NOT NULL,backup TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tea_archives (id TEXT PRIMARY KEY,economy INTEGER NOT NULL,data TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS daily_receipts (account TEXT,date TEXT,cycle TEXT,day INTEGER,balanceBefore INTEGER,balanceAfter INTEGER,claimedAt TEXT,PRIMARY KEY(account,date), UNIQUE(account,cycle,day));`);
+ ${dailySchema}`);
  for(const table of tables){
   for(const row of data[table]||[]){
    const keys=Object.keys(row);

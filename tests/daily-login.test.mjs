@@ -69,7 +69,19 @@ test('signed sessions, distinct wallets, retries and concurrent claims',async t=
   const results=await Promise.all(Array.from({length:12},()=>api('claim',cookie)));
   assert.equal(results.filter(r=>r.success).length,1);
   assert.equal(results.find(r=>r.success).totalReward,amount);
-  assert.equal((await api('claim',auth+'; '+b)).code,'ALREADY_CLAIMED');
+  if(i===0){
+   const second=auth+'; '+b;
+   const before=await api('status',second);
+   assert.equal(before.canClaim,true);
+   assert.notEqual(before.userId,(await api('status',cookie)).userId);
+   assert.equal((await api('claim',second)).balanceAfter,10);
+   assert.equal((await api('claim',second)).code,'ALREADY_CLAIMED');
+  }
+  if(i===2){
+   const second=auth+'; '+b;
+   assert.equal((await api('check-in',second)).currentStreak,1);
+   assert.equal((await api('claim',second)).balanceAfter,20);
+  }
   assert.equal((await api('status',cookie)).claimedToday,true);
  }
  const status=await api('status',await login()+'; '+a);
@@ -82,5 +94,29 @@ test('signed sessions, distinct wallets, retries and concurrent claims',async t=
  now+=day;
  assert.equal((await api('check-in',await login()+'; '+a)).rewards[0].status,'MISSED');
  env.HOME_LOGIN_USERNAME='other';
- assert.equal((await api('check-in',await login()+'; '+a)).currentStreak,1);
+ assert.equal((await api('check-in',await login()+'; '+a)).currentStreak,9);
+});
+
+test('legacy receipts remain claimed and calendars stay isolated across Bank enrollment',async t=>{
+ const env=localMerit();t.after(()=>env.close());
+ t.mock.method(Date,'now',()=>start);
+ const a=env.MERIT.get('wallet-a'),b=env.MERIT.get('wallet-b');
+ const row={date:'2026-12-31',cycle:'old',day:3,amount:10,bonus:0};
+ dailyWallet(a,{account:'shared',row,credit:true},start);
+ const visit=async p=>{
+  const r=await p.fetch(new Request('https://merit.internal/calendar',{method:'POST',
+   body:JSON.stringify({action:'check-in',wallet:p.ctx.id})}));
+  assert.equal(r.status,200);
+  return r.json();
+ };
+ assert.equal((await visit(a)).rows[0].claimed,1);
+ assert.equal((await dailyWallet(a,{account:'wallet-a',row,credit:true},start).json()).success,undefined);
+ assert.equal(a.balanceData().balance,10);
+ for(const p of [a,b]){
+  const r=await p.fetch(new Request('https://merit.internal/bank/overview',{method:'POST',body:'{}',headers:{'X-Bank-Method':'GET'}}));
+  assert.equal(r.status,200);
+ }
+ assert.equal((await visit(a)).rows[0].claimed,1);
+ assert.equal((await visit(b)).rows[0].claimed,0);
+ assert.notEqual((await visit(a)).rows[0].cycle,(await visit(b)).rows[0].cycle);
 });
