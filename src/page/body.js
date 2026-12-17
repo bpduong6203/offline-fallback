@@ -38,6 +38,7 @@ export const body = (hostname) => `  </style>
       <a class="tab tab-link" href="/xi-dach"><span class="game-icon">🥚</span><span><b>Xì Dách</b><small>1–8 người · Nhà cái bot · Trứng ảo</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/stickman-fight"><span class="game-icon">🥊</span><span><b>Stickman Showdown</b><small>Đối kháng người que</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/__game/bomb-arena"><span class="game-icon">✹</span><span><b>Bomb Arena</b><small>Đặt bom tranh đấu</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
+      <a class="tab tab-link" href="/mebi-battleship"><span class="game-icon"><svg width="1.35em" viewBox="0 0 48 48" aria-hidden="true"><path fill="#2878bc" d="M3 25h42L34 39H11z"/><path fill="#f67c44" d="M12 24V12h21v12M20 11V4h7v7"/><path stroke="white" stroke-width="4" d="M16 18h13M7 30h33"/><path stroke="#14b8b0" stroke-width="4" fill="none" d="M2 40q6 6 12 0t12 0t12 0t9 0"/></svg></span><span><b>MebiBattleShip</b><small>Bắn tàu · Đấu máy hoặc 1v1</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       </nav>
     </section>
     <main id="playScreen" hidden>

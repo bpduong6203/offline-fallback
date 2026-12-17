@@ -1,5 +1,8 @@
 import {readFileSync} from 'node:fs';
 import {localMerit} from './local-merit.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {Harbor,navalApi} from '../mebi-battleship/server.js';
+import {buildBattleShip} from './build-battleship.mjs';
 import {bankApi} from '../src/bank-api.js';
 import {handleTeaRequest} from '../src/tea-api.js';
 import {MERIT_CLIENT_SCRIPT,handleMeritRequest,getMeritIdentity} from '../src/mebi-merit-api.js';
@@ -10,6 +13,12 @@ import {XiDachService} from '../xi-dach/service.js';
 import {buildXiDach} from './build-xidach.mjs';
 export function localXiDach(){
   const merit=localMerit(),wallet=meritWallet(merit);
+  const db=new DatabaseSync(':memory:');
+  const harbor=new Harbor({
+    sql:{exec(query,...args){const rows=db.prepare(query).all(...args);return {toArray:()=>rows};}},
+    transactionSync(fn){db.exec('BEGIN');try{const result=fn();db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}
+  },merit);
+  const navalTimer=setInterval(()=>harbor.serial(()=>harbor.flush()).catch(console.error),500);
   const admins=process.env.MEBI_BANK_ADMINS??readFileSync(new URL('../wrangler.toml',import.meta.url),'utf8')
     .match(/^MEBI_BANK_ADMINS\s*=\s*'([^']+)'/m)?.[1];
   Object.assign(merit,{MEBI_BANK_ENABLED:'1',localBank:true,MEBI_BANK_ADMINS:admins});
@@ -18,6 +27,15 @@ export function localXiDach(){
   const timer=setInterval(()=>{for(const service of rooms.values())service.tick().catch(console.error);},100);
   return {
     async http(req,res){const path=req.url?.split('?')[0];
+      if(path==='/__game/mebi-battleship/api'){
+        let body='';for await(const chunk of req)body+=chunk;
+        const result=await navalApi(new Request('http://'+req.headers.host+req.url,{method:req.method,headers:req.headers,...(req.method==='POST'?{body}:{})}),merit,harbor);
+        res.writeHead(result.status,Object.fromEntries(result.headers));res.end(await result.text());return true;
+      }
+      if(['/mebi-battleship','/mebi-battleship/','/__game/mebi-battleship'].includes(path)){
+        const html=await buildBattleShip();
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html);return true;
+      }
       if(path.startsWith('/api/bank/')||/^\/mebi-bank(?:\/admin)?\/?$/.test(path)){
         let body='';for await(const chunk of req)body+=chunk;
         const result=await bankApi(new Request('http://'+req.headers.host+req.url,{
@@ -40,7 +58,7 @@ if(!['/xi-dach','/xi-dach/','/__game/xi-dach'].includes(path))return false;if(![
       const room=url.searchParams.get('room');if(!/^[A-HJ-NP-Z2-9]{6}$/.test(room||'')){reject();return true;}
       let service=rooms.get(room);if(!service){service=new XiDachService(room,{wallet});rooms.set(room,service);}if(service.peers.size>=24){reject();return true;}
       getMeritIdentity(new Request(url,{headers:req.headers}),merit).then(identity=>wss.handleUpgrade(req,socket,head,ws=>{const peer=service.connect(message=>{if(ws.readyState===1)ws.send(JSON.stringify(message));},()=>ws.close(1008),identity.id);const handshake=setTimeout(()=>{if(!peer.id)ws.close(1008);},10000);ws.on('message',(data,binary)=>{if(binary)return;let message;try{message=JSON.parse(data.toString());}catch{return;}service.receive(peer,message).catch(console.error);});ws.on('close',()=>{clearTimeout(handshake);service.disconnect(peer);});ws.on('error',()=>service.disconnect(peer));})).catch(()=>reject());return true;},
-    async dispose(){await Promise.all([...rooms.values()].map(service=>service.queue));merit.close();},
+    async dispose(){clearInterval(navalTimer);await harbor.queue;db.close();await Promise.all([...rooms.values()].map(service=>service.queue));merit.close();},
     close(){clearInterval(timer);for(const ws of wss.clients)ws.terminate();wss.close();}
   };
 }

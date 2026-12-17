@@ -165,3 +165,11 @@ new_sqlite_classes = ["SharedChatRoom"]
 [[migrations]]
 tag = "v17"
 deleted_classes = ["BangBangQueue"]
+
+[[durable_objects.bindings]]
+name = "NAVAL"
+class_name = "MebiBattleShipRoom"
+
+[[migrations]]
+tag = "v18"
+new_sqlite_classes = ["MebiBattleShipRoom"]

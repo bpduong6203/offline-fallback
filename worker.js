@@ -19,6 +19,9 @@ import stickmanFight from './src/page/games/stickman-fight.generated.js';
 import tienLen from './src/page/games/tien-len.generated.js';
 import uno from './src/page/games/uno.generated.js';
 import xiDach from './src/page/games/xi-dach.generated.js';
+import navalHtml from './src/page/games/mebi-battleship.generated.js';
+import {navalApi} from './mebi-battleship/server.js';
+export {MebiBattleShipRoom} from './mebi-battleship/server.js';
 export { XiDachRoom } from './src/xi-dach-room.js';
 import { handleAssetRequest } from './src/asset-handler.js';
 import { handleAuthRequest, requireGameLogin, requiresGameLogin } from './src/auth.js';
@@ -68,6 +71,11 @@ const app = {
         return Response.redirect(new URL('/', url), 302);
       }
       return new Response('Login required', { status: 401, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if(url.pathname==='/__game/mebi-battleship/api')return navalApi(request,env);
+    if(['/mebi-battleship','/mebi-battleship/','/__game/mebi-battleship'].includes(url.pathname)){
+      if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405});
+      return new Response(request.method==='HEAD'?null:navalHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
     }
     if (['/goc-tra-nho','/goc-tra-nho/','/__game/goc-tra-nho'].includes(url.pathname)) {
       if(!['GET','HEAD'].includes(request.method))return new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, HEAD'}});
@@ -259,6 +267,6 @@ export default {
     const response=await app.fetch(request,env,ctx);
     const path=new URL(request.url).pathname.replace(/\/$/,'');
     const repoPage=path.startsWith('/__game/')||['/goc-tra-nho','/snake','/xi-dach','/ty-phu','/chibi-rush','/party-cats','/co-ca-ngua','/chua-mebi','/mebifarm','/vuot-nguc','/can-nang','/khien-hom','/tower-city','/tower city','/tower city.html','/tower-city.html','/tien-len','/uno','/stickman-fight','/ai-la-trieu-phu','/ai la trieu phu','/ai-la-trieu-phu.html','/trieu-phu'].includes(decodeURIComponent(path).toLowerCase());
-    return request.method==='GET'&&repoPage&&response.ok?withSharedChat(response):response;
+    return request.method==='GET'&&(repoPage||path==='/mebi-battleship')&&response.ok?withSharedChat(response):response;
   }
 };

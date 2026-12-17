@@ -1,6 +1,7 @@
 import {policy,advance,customer,overview,totals,pay,lend,transferQuote,preview,points,dateVN,check,BankError} from './bank-engine.js';
+import {quote,validStake} from '../mebi-battleship/rules.js';
 export const HUB='mebi-bank:v1';
-const tables=['merit_balance','merit_debt','merit_transactions','merit_reward_cooldowns','merit_fortune','daily_receipts','tea_save','tea_archives'];
+const tables=['merit_balance','merit_debt','merit_transactions','merit_reward_cooldowns','merit_fortune','daily_receipts','tea_save','tea_archives','naval_inventory','naval_receipts'];
 const tablePattern=new RegExp('\\b('+tables.join('|')+')\\b','g');
 const one=(sql,q,...args)=>sql.exec(q,...args).toArray()[0];
 const parse=row=>row?JSON.parse(row.data):null;
@@ -70,7 +71,7 @@ function settle(sql,a,f,value,now,kind,meta={}){
  return row;
 }
 // Called inside the same transaction as the game's own unique receipt.
-export function gameChange(profile,delta,source,income=0,week=null,reference=''){
+export function gameChange(profile,delta,source,income=0,week=null,reference='',returned=null){
  if(!profile.bank)return;
  const {sql,id}=profile.bank,a=read(sql,id),f=fundOf(sql),now=Date.now();
  accrue(sql,a,f,now);
@@ -105,6 +106,10 @@ export function gameChange(profile,delta,source,income=0,week=null,reference='')
    if(kind==='bet'||(kind==='refund'&&prior>delta))sql.exec('INSERT OR REPLACE INTO bank_escrow VALUES(?,?,?)',id,seat,unverified);
    else sql.exec('DELETE FROM bank_escrow WHERE owner=? AND seat=?',id,seat);
   }
+ }
+ if(returned){
+  a.restricted+=returned.restricted;
+  a.unknown+=returned.unknown;
  }
  const record=log(sql,id,source,now,delta,before,after,{reference});
  if(week)awardWeek(sql,a,f,week,now);
@@ -306,12 +311,70 @@ function importWallet(storage,source,data,Profile,now){
  log(sql,'fund','MIGRATION',now,0,f.cash,f.cash,audit);
  return id;
 }
+// Internal hub commands only. Both seats, the pot and the commission share one SQL transaction.
+function navalWager(sql,b,now){
+ sql.exec('CREATE TABLE IF NOT EXISTS bank_naval_pots (id TEXT PRIMARY KEY,data TEXT)');
+ const {key,action}=b;
+ const pot=parse(one(sql,'SELECT data FROM bank_naval_pots WHERE id=?',key));
+ const store=value=>sql.exec('INSERT OR REPLACE INTO bank_naval_pots VALUES(?,?)',key,JSON.stringify(value));
+ if(action==='hold'){
+  check(!pot&&validStake(b.stake)&&b.sources.length===2&&b.sources[0]!==b.sources[1],'Cược không hợp lệ.');
+  const seats=b.sources.map(source=>{
+   const id=one(sql,'SELECT id FROM bank_users WHERE source=?',source)?.id;
+   check(id,'Chưa đồng bộ ví.');
+   const before=balance(sql,id),a=read(sql,id);
+   check(before>=b.stake,'Một trong hai ví không đủ Công Đức để cược.');
+   setBalance(sql,id,before-b.stake);
+   gameChange({bank:{sql,id}},-b.stake,'BET',0,null,'naval:bet:'+key);
+   const after=read(sql,id);
+   return {id,restricted:a.restricted-after.restricted,unknown:a.unknown-after.unknown};
+  });
+  store({stake:b.stake,seats});
+  return {ok:true};
+ }
+ const winner=b.winner;
+ check(action==='close'&&[null,0,1].includes(winner),'Kết quả không hợp lệ.');
+ if(!pot){
+  // A cancelled reservation may arrive before a delayed hold. Never reopen its key.
+  check(winner===null,'Không tìm thấy tiền cược.');
+  store({winner,net:[0,0]});
+  return {net:[0,0]};
+ }
+ if(pot.net){
+  check(pot.winner===winner,'Kết quả đã được chốt.');
+  return {net:pot.net};
+ }
+ const {fee,prize}=quote(pot.stake);
+ const refund=winner===null;
+ const net=pot.seats.map((seat,i)=>{
+  if(!refund&&i!==winner)return 0;
+  const id=seat.id,before=balance(sql,id),amount=refund?pot.stake:prize;
+  const income=amount-pot.stake;
+  setBalance(sql,id,before+amount);
+  // Restore the original stake's transfer restrictions. Never auto-repay from principal.
+  const other=pot.seats[1-i];
+  const returned={restricted:seat.restricted,unknown:seat.unknown+Math.min(income,other.unknown+other.restricted)};
+  gameChange({bank:{sql,id}},amount,refund?'REFUND':'GAME',income,null,
+   (refund?'naval:refund:':'naval:win:')+key,returned);
+  return balance(sql,id)-before;
+ });
+ if(!refund){
+  const f=fundOf(sql),before=f.cash;
+  f.cash+=fee;
+  f.fees+=fee;
+  saveFund(sql,f);
+  log(sql,'fund','FEE',now,fee,before,f.cash,{reference:'naval:fee:'+key});
+ }
+ store({...pot,winner,net});
+ return {net};
+}
 export async function hub(profile,request,Profile){
  const {storage}=profile.ctx,sql=storage.sql;
  const {source,importData,path,body,method,actor}=await request.json();
  const now=Date.now();
  storage.transactionSync(()=>init(sql,profile.env?.localBank));
  if(profile.ctx.storage.setAlarm && !await storage.getAlarm())await storage.setAlarm(now+3600000);
+ if(path==='naval-wager')return reply(storage.transactionSync(()=>navalWager(sql,body,now)));
  if(actor){
   check(actor.permissions.includes('view'),'Không đủ quyền xem.');
   return reply(storage.transactionSync(()=>path==='admin'?admin(sql,path,body,actor,now):once(sql,'admin:'+actor.name,body,path,()=>admin(sql,path,body,actor,now))));

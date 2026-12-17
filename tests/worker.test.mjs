@@ -12,6 +12,19 @@ const source=(await readFile(entry,'utf8'))
   .replace(/from '(\.\/[^']+)'/g,(_,relative)=>`from '${new URL(relative,entry).href}'`);
 const worker=(await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)).default;
 
+test('MebiBattleShip page, chat, auth and API guard',async()=>{
+ const path='https://example.test/mebi-battleship';
+ const html=await (await worker.fetch(new Request(path))).text();
+ assert.ok(html.includes('MebiBattleShip')&&html.includes('src="/shared-chat.js"'));
+ assert.equal((await worker.fetch(new Request(path),{HOME_SESSION_SECRET:'required'})).status,302);
+ assert.equal((await worker.fetch(new Request(path,{method:'POST'}))).status,405);
+ const api='https://example.test/__game/mebi-battleship/api';
+ const request=origin=>new Request(api,{method:'POST',headers:{'content-type':'application/json',origin}});
+ assert.equal((await worker.fetch(request('https://other.test'))).status,403);
+ assert.equal((await worker.fetch(request('https://example.test'))).status,503);
+ assert.equal((await worker.fetch(request('https://example.test'),{HOME_SESSION_SECRET:'required'})).status,401);
+});
+
 test('tea shop routes serve playable page, HEAD, reject writes and protect its API',async()=>{
  for(const path of ['/goc-tra-nho','/goc-tra-nho/','/__game/goc-tra-nho']){
   const response=await worker.fetch(new Request('https://example.test'+path));assert.equal(response.status,200);const html=await response.text();assert(html.includes('Mebi Trà'));assert(html.includes('src="/shared-chat.js"'));

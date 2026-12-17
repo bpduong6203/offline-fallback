@@ -36,12 +36,15 @@ function rollPercent() { // đồng đều 1..100, loại bỏ lệch modulo
 }
 
 import {teaProfile} from '../tea-shop/profile.js';
+import {navalProfile} from '../mebi-battleship/profile.js';
 export class MebiMeritProfile {
   constructor(ctx,env) {
     this.env=env;
     if(env?.MERIT)ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS bank_route(id INTEGER PRIMARY KEY,state TEXT)');
     this.ctx = ctx;
     ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS naval_inventory (id INTEGER PRIMARY KEY,data TEXT);
+      CREATE TABLE IF NOT EXISTS naval_receipts (ref TEXT PRIMARY KEY,delta INTEGER,net INTEGER);
       CREATE TABLE IF NOT EXISTS merit_balance (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         balance INTEGER NOT NULL DEFAULT 0,
@@ -91,6 +94,7 @@ export class MebiMeritProfile {
     }
     if(url.pathname==='/daily-wallet')return dailyWallet(this,await request.json());
     if (url.pathname === '/tea') return teaProfile(this,request);
+    if (url.pathname === '/naval') return navalProfile(this,await request.json());
     if (url.pathname === '/reward') {
       if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'POST' } });
       let body;
