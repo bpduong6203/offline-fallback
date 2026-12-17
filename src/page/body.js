@@ -9,9 +9,18 @@ export const body = (hostname) => `  </style>
     <p class="sub" id="homeIntro">Đang chờ máy chủ kết nối lại. Trang sẽ tự tải khi máy chủ hoạt động.</p>
     <div class="status" id="homeStatus">Đang tự động thử kết nối lại...</div>
     <section class="game-library" id="homeLibrary" aria-label="Thư viện trò chơi" hidden>
-      <div class="library-heading"><strong>CHỌN GAME</strong><span>Chọn một trò để bắt đầu</span></div>
+      <div class="library-heading">
+        <strong>CHỌN GAME</strong>
+        <div class="game-search" role="search">
+          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+          <button id="openGameSearch" type="button" aria-keyshortcuts="Control+k Meta+k" aria-controls="gameQuery" aria-expanded="false">Tìm trò chơi… <kbd>Ctrl K</kbd></button>
+          <input id="gameQuery" type="search" hidden aria-label="Tìm trò chơi" placeholder="Nhập tên hoặc từ khóa…" autocomplete="off" enterkeyhint="go" aria-controls="gameList">
+          <button id="closeGameSearch" type="button" hidden aria-label="Đóng tìm kiếm">×</button>
+        </div>
+      </div>
       <a href="/mebi-bank" style="display:inline-flex;gap:10px;padding:12px 18px;margin:0 0 18px;border-radius:18px;background:#e4efff;color:#254478;box-shadow:0 5px 14px #30487019;text-decoration:none;font-weight:750">🏦 Mebi Bank</a>
-      <nav class="tabs" aria-label="Danh sách game">
+      <div id="gameMatches" role="status" hidden></div>
+      <nav class="tabs" id="gameList" aria-label="Danh sách game">
       <a class="tab on" href="/?game=flappy"><span class="game-icon">🐞</span><span><b>Flappy Bug</b><small>Vượt chướng ngại vật</small></span></a>
       <a class="tab" href="/?game=caro"><span class="game-icon">⭕</span><span><b>Caro</b><small>Đấu với máy hoặc bạn bè</small></span></a>
       <a class="tab" data-g="2048" href="/?game=2048"><span class="game-icon">🔢</span><span><b>2048</b><small>Ghép ô số</small></span></a>
@@ -38,7 +47,7 @@ export const body = (hostname) => `  </style>
       <a class="tab tab-link" href="/xi-dach"><span class="game-icon">🥚</span><span><b>Xì Dách</b><small>1–8 người · Nhà cái bot · Trứng ảo</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/stickman-fight"><span class="game-icon">🥊</span><span><b>Stickman Showdown</b><small>Đối kháng người que</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/__game/bomb-arena"><span class="game-icon">✹</span><span><b>Bomb Arena</b><small>Đặt bom tranh đấu</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
-      <a class="tab tab-link" href="/mebi-battleship"><span class="game-icon"><svg width="1.35em" viewBox="0 0 48 48" aria-hidden="true"><path fill="#2878bc" d="M3 25h42L34 39H11z"/><path fill="#f67c44" d="M12 24V12h21v12M20 11V4h7v7"/><path stroke="white" stroke-width="4" d="M16 18h13M7 30h33"/><path stroke="#14b8b0" stroke-width="4" fill="none" d="M2 40q6 6 12 0t12 0t12 0t9 0"/></svg></span><span><b>MebiBattleShip</b><small>Bắn tàu · Đấu máy hoặc 1v1</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
+      <a class="tab tab-link" href="/mebi-battleship" data-keywords="bắn thuyền"><span class="game-icon"><svg width="1.35em" viewBox="0 0 48 48" aria-hidden="true"><path fill="#2878bc" d="M3 25h42L34 39H11z"/><path fill="#f67c44" d="M12 24V12h21v12M20 11V4h7v7"/><path stroke="white" stroke-width="4" d="M16 18h13M7 30h33"/><path stroke="#14b8b0" stroke-width="4" fill="none" d="M2 40q6 6 12 0t12 0t12 0t9 0"/></svg></span><span><b>MebiBattleShip</b><small>Bắn tàu · Đấu máy hoặc 1v1</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/mebi-fishing"><span class="game-icon">🎣</span><span><b>Mebi Fishing</b><small>Hội câu cá · 1–4 người</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       </nav>
     </section>

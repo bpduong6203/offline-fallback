@@ -1,3 +1,4 @@
+import { clientLibrary } from './library.js';
 // Một đoạn của script phía trình duyệt, được nối lại theo thứ tự trong render.js (cùng một phạm vi).
 // Lưu ý: nội dung nằm trong template literal nên KHÔNG dùng backtick, dấu đô-la + ngoặc nhọn
 // hay dấu gạch chéo ngược trong phần chuỗi này.
@@ -66,6 +67,7 @@ export const clientMain = `    // ===================== CHUNG ==================
       setLibraryAccess(false);
     }
 
+    ${clientLibrary}
     function pos(e) {
       var r = c.getBoundingClientRect();
       return [(e.clientX - r.left) * cur.w / r.width, (e.clientY - r.top) * cur.h / r.height];
@@ -85,7 +87,7 @@ export const clientMain = `    // ===================== CHUNG ==================
     c.addEventListener('pointerup', function () { if (cur.up) cur.up(); });
     c.addEventListener('pointercancel', function () { if (cur.cancel) cur.cancel(); });
     document.addEventListener('keydown', function (e) {
-      if (e.target && e.target.tagName === 'INPUT') return;
+      if (!homeLibrary.hidden || (e.target && e.target.tagName === 'INPUT')) return;
       if (cur.keyDown) cur.keyDown(e);
       if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); cur.key(); }
     });

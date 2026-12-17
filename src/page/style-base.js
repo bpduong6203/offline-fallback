@@ -110,6 +110,26 @@ export const styleBase = `  <style>
       letter-spacing: .14em; text-transform: uppercase;
     }
     .game-home .library-heading span { color: #8992a3; font-size: .9rem; }
+    .game-search {
+      position: relative; display: flex; align-items: center; flex: 1 1 360px; max-width: 480px;
+      min-width: 0; height: 46px; border: 1px solid #d8e2f1; border-radius: 16px;
+      color: #526583; background: rgba(255,255,255,.84); box-shadow: 0 5px 16px #3048700e;
+    }
+    .game-search:hover { border-color: #afc4e3; }
+    .game-search:focus-within { border-color: #5684c9; box-shadow: 0 0 0 3px #5684c924; background: white; }
+    .game-search svg { position: absolute; left: 15px; pointer-events: none; }
+    .game-search input, .game-search button {
+      border: 0; background: transparent; color: inherit; font-size: 16px; height: 100%; outline: none;
+    }
+    .game-search button { cursor: pointer; }
+    #openGameSearch, #gameQuery { width: 100%; min-width: 0; padding: 0 12px 0 46px; }
+    #openGameSearch { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+    .game-search kbd { font-family: inherit; font-size: 12px; border-radius: 7px; padding: 4px 8px; background: #eef3fb; border: 1px solid #dfe7f3; }
+    #gameQuery { color: #172033; }
+    #gameQuery::-webkit-search-cancel-button { display: none; }
+    #closeGameSearch { flex: 0 0 44px; font-size: 24px; border-radius: 13px; }
+    #closeGameSearch:is(:hover,:focus-visible) { background: #e4efff; color: #254478; }
+    #gameMatches { margin: 0 0 16px; color: #526583; font-size: .95rem; }
     .game-home .tabs {
       grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
       gap: clamp(18px, 2.8vw, 38px) clamp(12px, 2vw, 24px);
@@ -145,7 +165,8 @@ export const styleBase = `  <style>
     @media (min-width: 1100px) { .game-home .tabs { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
     @media (max-width: 700px) {
       body.game-home { padding: 28px 16px; }
-      .game-home .library-heading { align-items: flex-start; flex-direction: column; gap: 5px; margin-bottom: 18px; }
+      .game-home .library-heading { flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+      .game-search { flex: 0 0 100%; max-width: none; order: 1; }
       .game-home .tabs { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px 6px; }
       .game-home .tab { padding: 10px 3px 12px; gap: 9px; border-radius: 18px; }
       .game-home .game-icon { flex-basis: min(22vw, 76px); width: min(22vw, 76px); height: min(22vw, 76px); border-radius: 21px; font-size: 2.05rem; }
