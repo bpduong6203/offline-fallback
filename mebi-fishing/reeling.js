@@ -1,4 +1,4 @@
-import { reelConfig } from './reel-config.js';
+import { reelConfig, reelDifficulty } from './reel-config.js';
 
 // Versions 2 and 3 retain their original integration for casts already in flight.
 export const physics = {
@@ -117,7 +117,7 @@ function target(s) {
 // Only the server can select the next segment.
 export function swim(s) {
   const [speed] = motion[s.rank];
-  const max = speed * reelConfig.fishSpeedMultiplier;
+  const max = speed * (s.version >= 5 ? reelDifficulty[s.rank].speed : reelConfig.fishSpeedMultiplier);
   const desired = s.warning || s.goal == null ? 0 : clamp((s.goal - s.f) * reelConfig.fishApproach, -max, max);
   if (s.warning) s.warning--;
   else if (s.remaining > 0) s.remaining--;
@@ -127,8 +127,13 @@ export function swim(s) {
   s.f = next;
 }
 export function updateProgress(s) {
-  const [, , , gain, loss] = motion[s.rank];
+  const { gain, loss } = progressRates(s);
   s.p = clamp(s.p + (contains(s) ? gain : -loss) / s.fps, 0, 100);
+}
+function progressRates(s) {
+  if (s.version >= 5) return reelDifficulty[s.rank];
+  const [, , , gain, loss] = motion[s.rank];
+  return { gain, loss };
 }
 export function advanceFish(s) {
   if (!s.remaining && !s.warning) target(s);
@@ -137,7 +142,8 @@ export function advanceFish(s) {
 export function reelStep(s) {
   while (s.edges.length && s.edges[0].tick <= s.tick) s.held = s.edges.shift().held;
   lift(s, s.held);
-  const [speed, , , gain, loss] = motion[s.rank];
+  const [speed] = motion[s.rank];
+  const { gain, loss } = progressRates(s);
   if (s.version >= 4) advanceFish(s);
   else {
     if (!s.remaining) target(s);

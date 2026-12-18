@@ -2,7 +2,7 @@ import { paint, releaseCanvases } from './art.js';
 import { column, drawColumn } from './column.js';
 import { metrics } from './debug.js';
 import { predictEdge, syncReel } from './reel-client.js';
-import { reelConfig } from './reel-config.js';
+import { reelBandHeight, reelConfig } from './reel-config.js';
 import { createReelInput } from './reel-input.js';
 import { initialReel } from './reeling.js';
 
@@ -30,7 +30,7 @@ export function mountReelLab(app, mode) {
   function reset() {
     controls.reset();
     start = performance.now();
-    const state = initialReel('F07', 3, 0.24, 48271, reelConfig.fps, reelConfig.version);
+    const state = initialReel('F07', 3, reelBandHeight(0.24), 48271, reelConfig.fps, reelConfig.version);
     syncReel(null);
     syncReel({ ...state, practice: mode, ready: 0, ackSeq: 0 }, 0, () => {}, start);
     const canvas = room.querySelector('canvas');

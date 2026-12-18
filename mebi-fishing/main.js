@@ -28,6 +28,7 @@ import { createReelInput } from './reel-input.js';
 import { createPeers } from './peers.js';
 import { metrics } from './debug.js';
 import { mountReelLab } from './reel-lab.js';
+import { reelBandHeight } from './reel-config.js';
 const lifetime = new AbortController();
 const listen = (target, name, handler) => target.addEventListener(name, handler, { signal: lifetime.signal });
 const reelInput = createReelInput(press, (active, cancel) => {
@@ -649,7 +650,7 @@ function shop() {
   );
 }
 const spec = (x) =>
-  `<div><i style="--band:${x.height * 100}%"></i>Cấp ${x.level} · Vùng bắt ${fmt(x.height * 100)}%<br>Giật +${fmt(x.extra / 1000)}s<br><b>Câu đến bậc ${ranks[maxRank(x.level)]}</b></div>`;
+  `<div><i style="--band:${reelBandHeight(x.height) * 100}%"></i>Cấp ${x.level} · Vùng bắt ${fmt(reelBandHeight(x.height) * 100)}%<br>Giật +${fmt(x.extra / 1000)}s<br><b>Câu đến bậc ${ranks[maxRank(x.level)]}</b></div>`;
 function rodsPage() {
   const i = p.level;
   open(

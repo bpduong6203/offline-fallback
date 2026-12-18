@@ -1,5 +1,6 @@
 export const reelConfig = Object.freeze({
-  version: 4,
+  version: 5,
+  bandMultiplier: 0.7,
   fps: 60,
   acceleration: 1.6,
   insideMultiplier: 0.6,
@@ -16,3 +17,16 @@ export const reelConfig = Object.freeze({
   maxFrameSteps: 6,
   inputBatch: 12,
 });
+
+// Thường, Khá hiếm, Hiếm, Sử thi, Huyền thoại.
+export const reelDifficulty = [
+  { speed: 0.54, gain: 13, loss: 9 },
+  { speed: 0.55, gain: 12, loss: 10 },
+  { speed: 0.56, gain: 11, loss: 11 },
+  { speed: 0.56, gain: 10, loss: 12 },
+  { speed: 0.56, gain: 9, loss: 13 },
+];
+
+export function reelBandHeight(height, version = reelConfig.version) {
+  return version >= 5 ? height * reelConfig.bandMultiplier : height;
+}

@@ -4,7 +4,7 @@ import { fish, rods, requiredLevel } from '../mebi-fishing/catalog.js';
 import { advance, hook, resume, snapshot } from '../mebi-fishing/engine.js';
 import { predictEdge, sampleReel, syncReel, correctionMs } from '../mebi-fishing/reel-client.js';
 import { acceleration, contains, lift, initialReel, startReel, reelStep, inputEdge } from '../mebi-fishing/reeling.js';
-import { reelConfig } from '../mebi-fishing/reel-config.js';
+import { reelBandHeight, reelConfig, reelDifficulty } from '../mebi-fishing/reel-config.js';
 
 function hooked(version = 3) {
   const a = {
@@ -226,6 +226,23 @@ test('version 4 applies symmetric acceleration, inside multiplier, and bounded b
   assert(s.y > 0.12);
 });
 
+test('version 5 shrinks all rod hitboxes and preserves active version 4 casts', () => {
+  assert.equal(hooked(4).reel.H, rods[0].height);
+  assert(Math.abs(hooked(5).reel.H - 0.168) < 1e-12);
+  for (const rod of rods) {
+    assert(Math.abs(reelBandHeight(rod.height) / rod.height - 0.7) < 1e-12);
+  }
+  assert(Math.abs(reelBandHeight(rods.at(-1).height) - 0.2625) < 1e-12);
+  for (const [rank, entry] of reelDifficulty.entries()) {
+    const inside = initialReel('F01', rank, 0.168, 1, 60, 5);
+    const outside = { ...inside, f: 0.9 };
+    reelStep(inside);
+    reelStep(outside);
+    assert(Math.abs(inside.p - (35 + entry.gain / 60)) < 1e-9);
+    assert(Math.abs(outside.p - (35 - entry.loss / 60)) < 1e-9);
+  }
+});
+
 test('version 4 preserves a prep tap and the same input ticks under 0–200 ms RTT with jitter', () => {
   function run(oneWay, jitter) {
     const a = hooked(4);
@@ -303,4 +320,35 @@ test('version 4 all catalog fish with fixed seeds and level-one hitbox', () => {
     assert.deepEqual(wins.slice(0, 2), [0, 0]);
     console.log('V4 level', level, 'idle / held / control wins', wins, '/', fish.length * 3);
   }
+});
+
+test('version 5 can land every species using its minimum unlocked rod across fixed seeds', () => {
+  const wins = Array.from({ length: 5 }, () => [0, 0]);
+  for (const f of fish) {
+    const height = reelBandHeight(rods[requiredLevel[f.rank] - 1].height);
+    let caught = false;
+    for (let seed = 1; seed <= 6; seed++) {
+      const start = startReel(f.id, f.rank, height, seed * 48271 + f.i, 60, 5);
+      for (const mode of ['idle', 'held', 'control']) {
+        const s = { ...start, held: mode === 'held', edges: [] };
+        let outcome;
+        while (!outcome) {
+          if (mode === 'control' && s.tick % 2 === 0) {
+            const error = s.f + s.vf * 0.15 - s.y;
+            s.held = s.v < Math.max(-0.8, Math.min(0.8, error * 3));
+          }
+          outcome = reelStep(s);
+        }
+        if (mode === 'control') {
+          caught ||= outcome === 'landed';
+          wins[f.rank][0] += Number(outcome === 'landed');
+          wins[f.rank][1]++;
+        } else {
+          assert.notEqual(outcome, 'landed', `${f.id} seed ${seed} ${mode}`);
+        }
+      }
+    }
+    assert(caught, f.id);
+  }
+  console.log('V5 controlled wins by rank', wins);
 });

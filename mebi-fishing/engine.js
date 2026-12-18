@@ -1,6 +1,6 @@
 import { config as c, fish, rankOdds, rods, shines, shinePool, shineWeights, species } from './catalog.js';
 import { startReel, reelStep, reelSnapshot, resetInput, reelHz } from './reeling.js';
-import { reelConfig } from './reel-config.js';
+import { reelBandHeight, reelConfig } from './reel-config.js';
 
 export const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 const clamp = (x) => Math.min(100, Math.max(0, x));
@@ -59,7 +59,8 @@ export function hook(a, now) {
     a.phase = 'REELING';
     a.hooked = now;
     a.ready = a.last = now + (a.tutorial ? 2000 : a.reelVersion === 2 ? 800 : 200);
-    a.reel = startReel(a.fish.id, a.fish.rank, a.rod.height, a.motionSeed, reelHz(a.reelVersion), a.reelVersion);
+    const height = reelBandHeight(a.rod.height, a.reelVersion);
+    a.reel = startReel(a.fish.id, a.fish.rank, height, a.motionSeed, reelHz(a.reelVersion), a.reelVersion);
     return;
   }
   // Old casts carry the original rod multipliers until they settle.
