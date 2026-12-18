@@ -506,7 +506,8 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   assert.equal(caught.shine, 6);
   assert.equal(caught.perfect, true);
   assert.equal(out.profile.book[caught.id].perfect, 1);
-  assert.equal(caught.reward, 48);
+  assert.equal(caught.perfectMultiplier, 2);
+  assert.equal(caught.reward, 96);
   assert.equal(out.balance, caught.reward);
   assert.equal(out.profile.stock[0], 49);
   assert.equal(caught.reason, 'landed');
@@ -522,6 +523,7 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   assert.equal((await call('buy', buy)).balance, caught.reward - 1);
   const rows = sql.exec("SELECT * FROM bank_log WHERE kind='FISHING_CATCH_REWARD'").toArray();
   assert.equal(rows.length, 1);
+  assert.equal(JSON.parse(rows[0].data).amount, 96);
   const account = rows[0].owner;
   sql.exec('UPDATE w' + account + '_merit_balance SET balance=10000');
   for (let i = 1; i < 10; i++)

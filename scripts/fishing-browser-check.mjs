@@ -274,7 +274,9 @@ try {
     await evaluate('window.restoreFetch()');
     assert(await evaluate('window.latePolls > 0'));
     const earned = await evaluate("document.querySelector('#wallet').textContent");
-    assert.match(earned, /\b(4|8|12|16|20|32|48) Công Đức/);
+    const perfectBonus = await evaluate("document.querySelector('#result .perfect')?.textContent.includes('×2 Công Đức') === true");
+    const ordinaryRewards = [4, 8, 12, 16, 20, 32, 48];
+    assert(ordinaryRewards.some(reward => earned === '● ' + reward * (perfectBonus ? 2 : 1) + ' Công Đức'));
     assert.match(await evaluate("document.querySelector('#bait').textContent"), /49/);
     await click('#result button');
     await until("!!document.querySelector('.tank img')", 'aquarium');

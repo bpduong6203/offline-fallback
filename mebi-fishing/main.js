@@ -515,7 +515,7 @@ function update() {
     !idle || !f || pinned
       ? ''
       : f.id
-        ? `${img(f.id, f.shine)}<div>${f.perfect ? '<span class="perfect">★ Bắt hoàn hảo</span> ' : ''}<b>${species[f.id].name} · ${weight(f.grams)}</b> ${f.shine ? `<strong>✦ Lấp lánh ${shines[f.shine].name} · ×${shines[f.shine].multiplier}</strong>` : ''}<small>${ranks[species[f.id].rank]} ${f.giant ? '· Khổng lồ' : ''} ${f.fresh ? '· Loài mới' : f.best ? '· Kỷ lục' : ''}</small><small>+${money(f.reward)}${f.reward !== f.net ? ' · Trả nợ ' + (f.reward - f.net) + ' · Nhận ' + f.net : ''}</small></div>${btn('display:' + f.id, 'Trưng bày')}${btn('again', 'Câu tiếp')}`
+        ? `${img(f.id, f.shine)}<div>${f.perfect ? `<span class="perfect">★ Bắt hoàn hảo${f.perfectMultiplier === 2 ? ' · ×2 Công Đức' : ''}</span> ` : ''}<b>${species[f.id].name} · ${weight(f.grams)}</b> ${f.shine ? `<strong>✦ Lấp lánh ${shines[f.shine].name} · ×${shines[f.shine].multiplier}</strong>` : ''}<small>${ranks[species[f.id].rank]} ${f.giant ? '· Khổng lồ' : ''} ${f.fresh ? '· Loài mới' : f.best ? '· Kỷ lục' : ''}</small><small>+${money(f.reward)}${f.reward !== f.net ? ' · Trả nợ ' + (f.reward - f.net) + ' · Nhận ' + f.net : ''}</small></div>${btn('display:' + f.id, 'Trưng bày')}${btn('again', 'Câu tiếp')}`
         : `<div>${fails[f.reason]}</div>${btn('again', 'Câu tiếp')}`,
   );
 }

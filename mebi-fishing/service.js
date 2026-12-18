@@ -79,6 +79,10 @@ function finish(ctx, r, m, reason, at) {
   const result = { key: a.key, reason, at, point: a.point };
   if (reason === 'landed') {
     const caught = record(p, a, at);
+    if (caught.perfect) {
+      caught.reward *= 2;
+      caught.perfectMultiplier = 2;
+    }
     const ref = 'fishing:catch:' + a.key;
     const net = ctx.money(m.id, caught.reward, 'FISHING_CATCH_REWARD', ref);
     Object.assign(result, caught, { net });
