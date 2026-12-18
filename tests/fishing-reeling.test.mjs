@@ -322,14 +322,18 @@ test('version 4 all catalog fish with fixed seeds and level-one hitbox', () => {
   }
 });
 
-test('version 6 fish hold their first target longer and swim more slowly in every rank', () => {
+test('version 7 extends the target duration in every rank at the same swimming speed as version 6', () => {
   for (let rank = 0; rank < 5; rank++) {
     const before = initialReel('F07', rank, 0.168, 123, 60, 5);
-    const after = initialReel('F07', rank, 0.168, 123, 60, 6);
+    const previous = initialReel('F07', rank, 0.168, 123, 60, 6);
+    const after = initialReel('F07', rank, 0.168, 123, 60, 7);
     reelStep(before);
+    reelStep(previous);
     reelStep(after);
     assert.equal(after.goal, before.goal);
-    assert.equal(after.remaining + 1, Math.round((before.remaining + 1) * calmerFish.segmentMultiplier));
+    assert.equal(previous.remaining + 1, Math.round((before.remaining + 1) * 1.12));
+    assert.equal(after.remaining + 1, Math.round((before.remaining + 1) * 1.25));
+    assert.equal(after.vf, previous.vf);
     assert(Math.abs(after.vf / before.vf - calmerFish.speedMultiplier) < 1e-12);
   }
 });

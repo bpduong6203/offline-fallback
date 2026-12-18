@@ -1,5 +1,5 @@
 export const reelConfig = Object.freeze({
-  version: 6,
+  version: 7,
   bandMultiplier: 0.7,
   fps: 60,
   acceleration: 1.6,
@@ -29,7 +29,8 @@ export const reelDifficulty = [
 
 export const calmerFish = Object.freeze({
   speedMultiplier: 0.94,
-  segmentMultiplier: 1.12,
+  segmentMultiplier: 1.25,
+  v6SegmentMultiplier: 1.12,
 });
 
 export function reelBandHeight(height, version = reelConfig.version) {

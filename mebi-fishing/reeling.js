@@ -88,7 +88,8 @@ function target(s) {
   const range = (a, b) => a + random() * (b - a);
   const [, min, max] = motion[s.rank];
   const duration = Math.floor(range(min, max + 1));
-  const segment = s.version >= 6 ? Math.round(duration * calmerFish.segmentMultiplier) : duration;
+  const multiplier = s.version >= 7 ? calmerFish.segmentMultiplier : s.version === 6 ? calmerFish.v6SegmentMultiplier : 1;
+  const segment = Math.round(duration * multiplier);
   s.remaining = segment * (s.fps / 60);
   const third = ++s.move % 3 === 0;
   const open = s.f <= 0.5 ? 1 : -1;
