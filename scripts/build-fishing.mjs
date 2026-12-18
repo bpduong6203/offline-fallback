@@ -3,13 +3,21 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 export async function buildFishing() {
   const root = new URL('../', import.meta.url);
-  const bundle = await build({
-    entryPoints: [fileURLToPath(new URL('mebi-fishing/main.js', root))],
+  const options = {
     bundle: true,
     write: false,
     format: 'iife',
     target: 'es2022',
     loader: { '.png': 'dataurl' },
+  };
+  const worker = await build({
+    ...options,
+    entryPoints: [fileURLToPath(new URL('mebi-fishing/lake-worker.js', root))],
+  });
+  const bundle = await build({
+    ...options,
+    entryPoints: [fileURLToPath(new URL('mebi-fishing/main.js', root))],
+    define: { FISHING_LAKE_WORKER: JSON.stringify(worker.outputFiles[0].text) },
   });
   const style = await readFile(new URL('mebi-fishing/style.css', root), 'utf8');
   const html = (await readFile(new URL('mebi-fishing/index.html', root), 'utf8'))

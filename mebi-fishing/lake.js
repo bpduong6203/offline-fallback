@@ -1,0 +1,78 @@
+import { dimensions, paintScene } from './art.js';
+
+export function createLake() {
+  let worker, transferred, busy = false;
+  let useWorker = typeof Worker === 'function' &&
+    typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
+  let frozen;
+
+  function fallback() {
+    stop();
+    useWorker = false;
+    if (transferred?.isConnected) {
+      // A transferred canvas cannot be used for local drawing again.
+      const replacement = transferred.cloneNode();
+      replacement.onclick = transferred.onclick;
+      transferred.replaceWith(replacement);
+    }
+    transferred = null;
+    frozen = null;
+  }
+
+  function stop() {
+    worker?.terminate();
+    worker = null;
+    busy = false;
+  }
+
+  function draw(canvas, room, point, now, settings, peers, reeling) {
+    if (busy) return;
+    const size = dimensions(canvas);
+    const ratio = Math.min(reeling ? 1.25 : 2, devicePixelRatio);
+    // Keep the lake visible behind the controls without animating it during the reel.
+    if (reeling && frozen?.canvas === canvas && frozen.size === size && frozen.ratio === ratio) return;
+
+    if (useWorker) {
+      try {
+        if (!worker) {
+          const url = URL.createObjectURL(new Blob([FISHING_LAKE_WORKER], { type: 'text/javascript' }));
+          try {
+            worker = new Worker(url, { name: 'mebi-fishing-lake' });
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+          worker.onmessage = () => { busy = false; };
+          worker.onerror = fallback;
+          worker.onmessageerror = fallback;
+        }
+        let surface;
+        if (transferred !== canvas) {
+          surface = canvas.transferControlToOffscreen();
+          transferred = canvas;
+        }
+        const scene = room && {
+          me: room.me,
+          zone: room.zone,
+          event: !!room.event,
+          task: room.task,
+          people: room.people.map(player => {
+            const { key, name, away, phase, skin, point, water, held, direction, bob, dash, result, signal } =
+              peers.display(player, now);
+            return { key, name, away, phase, skin, point, water, held, direction, bob, dash, result, signal };
+          }),
+        };
+        busy = true;
+        worker.postMessage({ canvas: surface, size, ratio, room: scene, point, now, settings }, surface ? [surface] : []);
+      } catch {
+        fallback();
+        return;
+      }
+    } else {
+      paintScene(canvas, size, ratio, room, point, now, settings, false, peers);
+    }
+    frozen = reeling ? { canvas, size, ratio } : null;
+    return useWorker ? 'worker' : 'main';
+  }
+
+  return { draw, stop };
+}

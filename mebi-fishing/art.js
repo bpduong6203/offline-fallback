@@ -259,9 +259,13 @@ function dock(w, h) {
   let layer = piers.get(canvas);
   const y = Math.floor((h * 0.81 - 36) * ratio);
   if (!layer || layer.width !== canvas.width || layer.height !== canvas.height - y) {
-    layer = document.createElement('canvas');
-    layer.width = canvas.width;
-    layer.height = canvas.height - y;
+    if (typeof document === 'undefined') {
+      layer = new OffscreenCanvas(canvas.width, canvas.height - y);
+    } else {
+      layer = document.createElement('canvas');
+      layer.width = canvas.width;
+      layer.height = canvas.height - y;
+    }
     ctx = layer.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, -y);
     ctx.lineCap = ctx.lineJoin = 'round';
@@ -410,9 +414,9 @@ const observed = new Set();
 function cacheSize(canvas, width, height) {
   sizes.set(canvas, { w: Math.max(360, (500 * width) / Math.max(1, height)), h: 500 });
 }
-const resize = new ResizeObserver((entries) => {
+const resize = typeof document !== 'undefined' ? new ResizeObserver((entries) => {
   for (const { target, contentRect } of entries) cacheSize(target, contentRect.width, contentRect.height);
-});
+}) : null;
 export function releaseCanvases() {
   resize.disconnect();
   observed.clear();
@@ -450,9 +454,11 @@ export function pointAt(canvas, room, e) {
   if (u >= 0.07 && u <= 0.93 && v >= 0 && v <= 1) return [(u - 0.07) / 0.86, v];
 }
 export function paint(canvas, room, point, now, settings, preview = false, peers) {
-  const { w, h } = dimensions(canvas);
   const reeling = room?.people.some((m) => m.key === room.me && m.reelSnapshot);
   const ratio = Math.min(reeling ? 1.25 : 2, devicePixelRatio);
+  paintScene(canvas, dimensions(canvas), ratio, room, point, now, settings, preview, peers);
+}
+export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, preview = false, peers) {
   if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
     canvas.width = Math.round(w * ratio);
     canvas.height = Math.round(h * ratio);

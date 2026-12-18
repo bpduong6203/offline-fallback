@@ -90,6 +90,10 @@ try {
     };
     await cdp('Runtime.enable');
     await cdp('Page.enable');
+    const fallbackRender = process.argv.includes('--main-render');
+    if (fallbackRender) await cdp('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'HTMLCanvasElement.prototype.transferControlToOffscreen = undefined;',
+    });
     await cdp('Emulation.setDeviceMetricsOverride', {
       width: 1366,
       height: 768,
@@ -132,6 +136,7 @@ try {
     }
 
     await until("!!document.querySelector('[data-op=solo]')", 'port');
+    await until(`window.fishingStats?.renderer === '${fallbackRender ? 'main' : 'worker'}'`, 'lake renderer');
     await layouts('port');
     await op('solo');
     await until("!!document.querySelector('#action')", 'solo');

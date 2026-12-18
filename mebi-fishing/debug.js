@@ -33,7 +33,7 @@ function createMetrics() {
   let previous = 0, report = 0;
   const p95 = list => [...list].sort((a,b) => a-b)[Math.ceil(list.length * 0.95)-1] || 0;
   return {
-    scene(ms, paint, peers) {
+    scene(ms, paint, peers, renderer) {
       if (previous && ms - previous < 500) intervals.push(ms - previous);
       previous = ms;
       paints.push(paint);
@@ -41,9 +41,9 @@ function createMetrics() {
       if (paints.length > 150) paints.shift();
       if (ms - report < 500) return;
       report = ms;
-      window.fishingStats = { frameP95: p95(intervals), paintP95: p95(paints), peers };
+      window.fishingStats = { frameP95: p95(intervals), mainSceneP95: p95(paints), peers, renderer };
       if (panel && document.querySelector('#column:not([hidden])') === null)
-        panel.textContent = 'Cảnh P95 ' + p95(intervals).toFixed(1) + ' ms · JS vẽ P95 ' +
+        panel.textContent = 'Cảnh P95 ' + p95(intervals).toFixed(1) + ' ms · Luồng chính P95 ' +
           p95(paints).toFixed(2) + ' ms · P2P ' + peers;
     },
     toggle,

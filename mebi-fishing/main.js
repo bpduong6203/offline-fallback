@@ -21,6 +21,7 @@ import {
   fails,
 } from './catalog.js';
 import { paint, icon, pointAt, releaseCanvases } from './art.js';
+import { createLake } from './lake.js';
 import { column, drawColumn, syncReel, predictEdge, invalidateReel } from './column.js';
 import { createPeers } from './peers.js';
 import { metrics } from './debug.js';
@@ -33,6 +34,7 @@ const $ = (s) => document.querySelector(s),
   modal = $('#modal');
 const uid = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
 const peers = createPeers(uid);
+const lake = createLake();
 let smooth = sessionStorage.fishingSmooth === '1';
 let direct = sessionStorage.fishingDirect === '1';
 const tab = uid(),
@@ -946,9 +948,9 @@ let frame = 0,
 function draw(ms) {
   raf = requestAnimationFrame(draw);
   if (me?.reelSnapshot) drawColumn($('#column'));
-  // Keep the input column on its own RAF cadence even if the lake is expensive.
-  const fast = smooth && ms >= cooldown && !me?.reelSnapshot && !p?.settings.reduced;
-  if (!p || ms - frame < (p.settings.reduced ? 100 : me?.reelSnapshot ? 48 : fast ? 16 : 32)) return;
+  const reeling = stage === 'room' && !!me?.reelSnapshot && !r.watch;
+  const fast = smooth && ms >= cooldown && !reeling && !p?.settings.reduced;
+  if (!p || ms - frame < (p.settings.reduced ? 100 : reeling ? 48 : fast ? 16 : 32)) return;
   if (fast) {
     slowFrames = ms - frame > 25 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
     if (slowFrames >= 6) {
@@ -960,8 +962,8 @@ function draw(ms) {
   const canvas = $('#water');
   if (canvas) {
     const start = metrics && performance.now();
-    paint(canvas, stage === 'room' ? r : null, point, clock(), p.settings, false, peers);
-    metrics?.scene(ms, performance.now() - start, peers.count());
+    const renderer = lake.draw(canvas, stage === 'room' ? r : null, point, clock(), p.settings, peers, reeling);
+    if (renderer) metrics?.scene(ms, performance.now() - start, peers.count(), renderer);
   }
   const demo = $('dialog[open] canvas.preview');
   if (demo) {
@@ -990,6 +992,7 @@ listen(window, 'pagehide', (event) => {
   releaseCanvases();
   invalidateReel();
   if (!event.persisted) {
+    lake.stop();
     clearInterval(pollTimer);
     clearTimeout(clear);
     lifetime.abort();
