@@ -7,6 +7,21 @@
 3. Để thử 2–4 người, dùng các hồ sơ trình duyệt có kho cookie riêng. Mở liên kết mời hoặc nhập mã phòng ở mỗi hồ sơ. Hai tab cùng hồ sơ dùng chung ví và ghế. Chọn **Tiếp quản** để chuyển quyền điều khiển.
 4. Chọn điểm thả trong làn, thả câu, chờ **GIẬT!**, nhấn một lần rồi nhả. Giữ để nâng · Nhả để hạ · Giữ cá trong vùng xanh. Khi kéo cá, giữ chuột trái hoặc chạm giữ ở bất kỳ đâu trên màn hình chơi, trừ nút **Thu cần**. Phím cách và nút chính vẫn hoạt động. Có thể bật **Chạm để đổi hướng** trong Cài đặt.
 
+## Thử nghiệm kết nối và tốc độ vẽ
+
+Trong **Cài đặt**, bật từng tùy chọn rồi nhấn **Lưu**. Hai tùy chọn lưu riêng trong tab, mặc định tắt.
+
+- **Kết nối trực tiếp** dành cho nhóm tin cậy, ưu tiên cùng mạng LAN. Địa chỉ mạng có thể lộ cho bạn cùng phòng. Mỗi cặp tự lập WebRTC DataChannel v1. Số cạnh đã kết nối với máy này hiện sau mã phòng, ví dụ P2P 3/3. Khi không có kết nối trực tiếp, phòng dùng HTTP. Không cấu hình STUN/TURN bên ngoài.
+- **Cảnh mượt tới 60 FPS** tăng nhịp vẽ hồ khi máy đáp ứng. Nếu nhiều khung liên tiếp vượt 25 ms, game hạ nhịp 10 giây. Giảm chuyển động và nhịp riêng của cột kéo cá vẫn được ưu tiên. Canvas 2D lưu hình cầu gỗ theo độ phân giải, trình duyệt quyết định tăng tốc phần cứng.
+
+Thông tin thiết lập kết nối đi kèm poll. Máy chủ lưu tạm SDP trong bản ghi phòng, tối đa một bản cho mỗi cặp theo từng chiều. Bản tin hết hạn sau 12 giây và được dọn khi xử lý phòng. Chỉ tab điều khiển đúng ghế, đúng phiên mới nhận được. Khi mất kênh, phía tạo đề nghị thử lại cách lần tạo trước ít nhất 20 giây. Các cặp còn lại hoạt động độc lập với chủ phòng.
+
+Kênh trực tiếp chỉ hiển thị tín hiệu và thao tác giữ/nhả. Mỗi máy tự vẽ. Khi đủ kết nối hoặc chơi một mình, người đang rảnh lấy trạng thái sau 1.250 ms thay vì 650 ms. Thay đổi ghế, biểu quyết và trạng thái lượt của bạn câu có thể hiện chậm hơn. Lúc cắn câu và kéo cá giữ nhịp HTTP cũ. Khi mất mạng hoàn toàn vẫn cần kết nối lại máy chủ.
+
+Máy chủ xác định kết quả và ghi ví MERIT theo cookie. Phiên đăng nhập chung không cung cấp ID tài khoản cá nhân. Hai máy dùng cookie khác nhau có ví riêng. Không tự động gộp ví theo tên hiển thị hoặc mã phòng.
+
+Chạy `npm run test:fishing:browser -- --peers` để so sánh ba khoảng 6,5 giây trong phòng bốn người rảnh, rồi kiểm tra tắt và bật lại P2P. Thêm `--gpu` để Chrome tự chọn tăng tốc. Xem trạng thái Canvas trong log. `bytes` là dung lượng phản hồi sau giải mã, `host task ms` là thời gian tác vụ trên luồng chính của tab chủ phòng. Trên localhost, F3 và `window.fishingStats` cho biết P95 khoảng cách giữa các lần vẽ cảnh và thời gian JavaScript gọi lệnh vẽ. Số liệu này không đo thời gian GPU hoàn tất khung hình.
+
 ## Cột nước Mebi
 
 - Lượt mới có `reelVersion: 3`. Lượt đã lưu trước đó vẫn dùng luật cũ. Không cần chuyển đổi kho hoặc sổ. Cả 90 loài dùng 8 kiểu bơi theo phần số của mã cá. Thời gian chuẩn bị là 200 ms sau hướng dẫn, 2 giây cho lượt hướng dẫn.

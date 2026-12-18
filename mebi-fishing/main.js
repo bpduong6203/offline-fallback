@@ -22,6 +22,7 @@ import {
 } from './catalog.js';
 import { paint, icon, pointAt, releaseCanvases } from './art.js';
 import { column, drawColumn, syncReel, predictEdge, invalidateReel } from './column.js';
+import { createPeers } from './peers.js';
 import { metrics } from './debug.js';
 const lifetime = new AbortController();
 const listen = (target, name, handler) => target.addEventListener(name, handler, { signal: lifetime.signal });
@@ -31,6 +32,9 @@ const $ = (s) => document.querySelector(s),
   app = $('#app'),
   modal = $('#modal');
 const uid = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+const peers = createPeers(uid);
+let smooth = sessionStorage.fishingSmooth === '1';
+let direct = sessionStorage.fishingDirect === '1';
 const tab = uid(),
   fmt = (n) => n.toLocaleString('vi-VN'),
   date = (n) => new Date(n).toLocaleDateString('vi-VN');
@@ -129,7 +133,9 @@ function send(op, fields = {}) {
   queued++;
   async function execute() {
     if (fields.edges && (fields.cast !== me?.castKey || fields.ready !== me?.reelSnapshot?.ready)) return;
-    const body = JSON.stringify({ key: uid(), op, tab, seat, ...fields });
+    const net = op === 'poll' && direct && seat && !r.watch && r.capacity > 1
+      ? peers.packet(seat) : undefined;
+    const body = JSON.stringify({ key: uid(), op, tab, seat, net, ...fields });
     for (let pass = 0; pass < 2; pass++) {
       let result, data;
       const sent = performance.now();
@@ -172,6 +178,8 @@ function send(op, fields = {}) {
       r = data.room;
       balance = data.balance;
       me = incoming;
+      peers.sync(direct && stage === 'room' ? r : null, data.net);
+      if (op === 'signal') peers.send({ signal: fields.value });
       const received = performance.now();
       syncReel(r?.watch ? null : me?.reelSnapshot, data.now, beep, received, received - sent);
       if (me?.reelSnapshot && previous?.reelSnapshot?.ready !== me.reelSnapshot.ready) {
@@ -348,7 +356,7 @@ function update() {
   const available = p.stock[p.bait] - Number(phase === 'CASTING');
   put(
     '#roomTitle',
-    `<b>${zones[r.zone]} · ${r.code}</b><br><small>${r.name} · ${r.size}/${r.capacity} ghế</small>`,
+    `<b>${zones[r.zone]} · ${r.code}</b><br><small>${r.name} · ${r.size}/${r.capacity} ghế${direct && r.capacity > 1 ? ' · ' + (peers.count() ? 'P2P ' + peers.count() + '/' + (r.size - 1) : 'HTTP') : ''}</small>`,
   );
   put(
     '#vote',
@@ -510,6 +518,7 @@ function control(value) {
   if (stage !== 'room' || r.watch || me.phase !== 'REELING') return;
   const changed = held !== value;
   held = value;
+  if (changed) peers.send({ held });
   const seq = ++inputSeq;
   const edges = predictEdge(value, seq, performance.now(), changed);
   if (changed && me.reelSnapshot) $('#action').textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
@@ -737,7 +746,7 @@ function options() {
         ([k, v]) =>
           `<p><label><input id="${k}" type="checkbox" ${p.settings[k] ? 'checked' : ''}> ${v}</label></p>`,
       )
-      .join('') + btn('prefs', 'Lưu', 'sea'),
+      .join('') + `<p><label><input id="smooth" type="checkbox" ${smooth ? 'checked' : ''}> Cảnh mượt tới 60 FPS (tốn pin hơn)</label></p><p><label><input id="direct" type="checkbox" ${direct ? 'checked' : ''}> Kết nối trực tiếp trong tab này (thử nghiệm)</label><br><small>Chỉ bật khi tin tưởng bạn cùng phòng. Họ có thể thấy địa chỉ IP của bạn. Tự dùng HTTP khi không kết nối được.</small></p>` + btn('prefs', 'Lưu', 'sea'),
   );
 }
 
@@ -848,6 +857,11 @@ async function handle(value) {
     case 'settings':
       return options();
     case 'prefs':
+      smooth = $('#smooth').checked;
+      sessionStorage.fishingSmooth = smooth ? '1' : '0';
+      direct = $('#direct').checked;
+      sessionStorage.fishingDirect = direct ? '1' : '0';
+      if (!direct) peers.reset();
       return done('settings', {
         settings: Object.fromEntries(Object.keys(p.settings).map((k) => [k, $('#' + k).checked])),
       });
@@ -918,20 +932,37 @@ listen(document, 'click', (e) => {
 });
 const pollTimer = setInterval(() => {
   if (stage !== 'room' || !r || queued) return;
-  const delay = r.watch ? 1200 : held ? 150 : me.phase === 'IDLE' ? 650 : me.phase === 'REELING' ? 120 : 190;
+  // Leave headroom for a slow response within the 2500 ms seat lease.
+  const quiet = r.capacity === 1 || (r.size > 1 && peers.count() === r.size - 1);
+  const delay = r.watch ? 1200 : held ? 150 : me.phase === 'IDLE' ? (quiet ? 1250 : 650)
+    : me.phase === 'REELING' ? 120 : 190;
   if (Date.now() - lastPoll < delay) return;
   if (held) control(true);
   else safe(() => send('poll'));
 }, 35);
+let slowFrames = 0, cooldown = 0;
 let frame = 0,
   raf = 0;
 function draw(ms) {
   raf = requestAnimationFrame(draw);
   if (me?.reelSnapshot) drawColumn($('#column'));
-  if (!p || ms - frame < (p.settings.reduced ? 100 : me?.reelSnapshot ? 48 : 32)) return;
+  // Keep the input column on its own RAF cadence even if the lake is expensive.
+  const fast = smooth && ms >= cooldown && !me?.reelSnapshot && !p?.settings.reduced;
+  if (!p || ms - frame < (p.settings.reduced ? 100 : me?.reelSnapshot ? 48 : fast ? 16 : 32)) return;
+  if (fast) {
+    slowFrames = ms - frame > 25 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    if (slowFrames >= 6) {
+      cooldown = ms + 10000;
+      slowFrames = 0;
+    }
+  }
   frame = ms;
   const canvas = $('#water');
-  if (canvas) paint(canvas, stage === 'room' ? r : null, point, clock(), p.settings);
+  if (canvas) {
+    const start = metrics && performance.now();
+    paint(canvas, stage === 'room' ? r : null, point, clock(), p.settings, false, peers);
+    metrics?.scene(ms, performance.now() - start, peers.count());
+  }
   const demo = $('dialog[open] canvas.preview');
   if (demo) {
     const time = ms % 4500;
@@ -955,6 +986,7 @@ listen(window, 'pagehide', (event) => {
   cancelAnimationFrame(raf);
   raf = 0;
   metrics?.running(false);
+  peers.reset();
   releaseCanvases();
   invalidateReel();
   if (!event.persisted) {

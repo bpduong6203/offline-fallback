@@ -269,6 +269,36 @@ function command(ctx, p, r, m, b, now) {
   zoneChange(r);
 }
 
+// One pending description per sender and destination. Never route by account or tab id.
+function signaling(r, m, b, now) {
+  for (const x of r.people) {
+    if (x.away) delete x.rtc;
+    if (x.rtc) x.rtc.mail = x.rtc.mail.filter(a => a.until > now &&
+      r.people.some(y => y.key === a.from && y.rtc?.session === a.session && !y.away));
+  }
+  if (!m || m.tab !== b.tab) return;
+  if (b.op === 'resume' || b.op === 'leave') delete m.rtc;
+  if (b.op !== 'poll' || b.seat !== m.key) return;
+  const net = b.net;
+  if (net?.v !== 1 || typeof net.session !== 'string' || !/^[0-9-]{8,64}$/.test(net.session)) {
+    delete m.rtc;
+    return;
+  }
+  if (m.rtc?.session !== net.session) m.rtc = { session: net.session, mail: [] };
+  const target = r.people.find(x => x.key === net.to && x !== m);
+  if (target?.rtc && target.rtc.session === net.dest &&
+      typeof net.sdp === 'string' && net.sdp.length <= 3000 && net.sdp.startsWith('v=0\r\n') &&
+      net.sdp.includes('\nm=application ') && !/\nm=(?!application )/.test(net.sdp) &&
+      typeof net.round === 'string' && /^[0-9-]{8,64}$/.test(net.round)) {
+    target.rtc.mail = target.rtc.mail.filter(a => a.from !== m.key);
+    target.rtc.mail.push({ from: m.key, session: net.session, round: net.round, sdp: net.sdp, until: now + 12000 });
+  }
+  return {
+    peers: r.people.filter(x => x !== m && x.rtc).map(x => ({ key: x.key, session: x.rtc.session })),
+    mail: m.rtc.mail.splice(0),
+  };
+}
+
 function view(ctx, r, m, now, tab) {
   const v = r.vote,
     t = r.task;
@@ -466,6 +496,7 @@ export function fishing(sql, id, b, now, bank) {
   }
   if (!repeated && !['home', 'poll', 'input', 'preview', 'resume'].includes(op))
     log(key, id, op, { signature, receipt });
+  const net = r && signaling(r, m, b, now);
   for (const [uid, value] of players) {
     const data = JSON.stringify(value);
     if (original.get(uid) !== data) sql.exec('INSERT OR REPLACE INTO fish_players VALUES(?,?)', uid, data);
@@ -483,5 +514,5 @@ export function fishing(sql, id, b, now, bank) {
   }
   const state = m && p.room === r.code ? view(ctx, r, m, now, b.tab) : null;
   const { room, ...profile } = p;
-  return { now, profile, balance: bank.balance(id), available, preview, room: state, receipt };
+  return { now, profile, balance: bank.balance(id), available, preview, room: state, receipt, net };
 }

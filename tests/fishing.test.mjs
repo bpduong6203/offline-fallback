@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { fishing } from '../mebi-fishing/service.js';
+import { createPeers } from '../mebi-fishing/peers.js';
 import { advance, cast, hook, migration, roll, rollShine, step, record } from '../mebi-fishing/engine.js';
 import { config, baits, rods, fish, skins, shines, shinePool, exhibit, rankOdds } from '../mebi-fishing/catalog.js';
 import { localMerit } from '../scripts/local-merit.mjs';
 import { fishingApi } from '../mebi-fishing/api.js';
 import { HUB } from '../src/bank-store.js';
+import { MebiMeritProfile } from '../src/mebi-merit-room.js';
 
 function setup(t) {
   const db = new DatabaseSync(':memory:');
@@ -51,6 +53,63 @@ function setup(t) {
 }
 const room = { title: 'Hồ nhà', zone: 0, size: 4, public: true };
 const point = [0.2, 0.4];
+test('peer packets affect presentation only and stale inputs are ignored', (t) => {
+  const original = globalThis.RTCPeerConnection;
+  const channel = { label: 'fishing-v1', readyState: 'open' };
+  globalThis.RTCPeerConnection = class {
+    connectionState = 'connected';
+    createDataChannel() { return channel; }
+    async setLocalDescription() {}
+    close() { channel.readyState = 'closed'; }
+  };
+  t.after(() => {
+    if (original) globalThis.RTCPeerConnection = original;
+    else delete globalThis.RTCPeerConnection;
+  });
+  const peers = createPeers(() => '12345678');
+  peers.packet('a');
+  const player = Object.freeze({ key: 'b', phase: 'REELING', held: false });
+  const room = { me: 'a', people: [player] };
+  peers.sync(room, { peers: [{ key: 'b', session: '22222222' }], mail: [] });
+  assert.equal(peers.count(), 1);
+  channel.onmessage({ data: JSON.stringify({ seq: 3, held: true, signal: 1, reward: 900, phase: 'IDLE' }) });
+  channel.onmessage({ data: JSON.stringify({ seq: 2, held: false }) });
+  const drawn = peers.display(player, 1000);
+  assert.equal(drawn.held, true);
+  assert.equal(drawn.signal.value, 1);
+  assert.equal(drawn.phase, 'REELING');
+  assert.equal(drawn.reward, undefined);
+  assert.equal(player.held, false);
+  peers.sync({ ...room, watch: true });
+  assert.equal(peers.count(), 0);
+  assert.equal(peers.display(player, 1000), player);
+});
+test('signaling is private to active seats, expires and cannot grant rewards', (t) => {
+  const { client, go, db } = setup(t);
+  const host = client('a'), guest = client('b'), watch = client('b', 'other');
+  const { code, me } = host('create', room).room;
+  const to = guest('join', { code, zone: 0 }).room.me;
+  const a = { v: 1, session: '11111111' }, b = { v: 1, session: '22222222' };
+  const packet = { ...a, to, dest: b.session, round: '12345678', from: to,
+    sdp: 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n', reward: 999 };
+  guest('poll', { net: b });
+  const reply = host('poll', { net: packet, reward: 999 });
+  assert.equal(reply.balance, 0);
+  assert.deepEqual(reply.net.peers, [{ key: to, session: b.session }]);
+  assert.equal(watch('poll', { net: b, seat: to }).net, undefined);
+  assert.ok(!JSON.stringify(client('c')('preview', { code })).includes('webrtc-datachannel'));
+  const mail = guest('poll', { net: b }).net.mail;
+  assert.equal(mail.length, 1);
+  assert.equal(mail[0].from, me);
+  assert.equal(mail[0].reward, undefined);
+  assert.deepEqual(guest('poll', { net: b }).net.mail, []);
+  host('poll', { net: { ...packet, dest: '00000000' } });
+  assert.deepEqual(guest('poll', { net: b }).net.mail, []);
+  host('poll', { net: packet });
+  go(13000);
+  assert.deepEqual(guest('poll', { net: b }).net.mail, []);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM fish_log WHERE kind='FISHING_CATCH_REWARD'").get().n, 0);
+});
 function changeCast(db, code, id, change) {
   const data = JSON.parse(db.prepare('SELECT data FROM fish_rooms WHERE code=?').get(code).data);
   change(data.people.find((m) => m.id === id).cast);
@@ -451,6 +510,10 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   assert.equal(out.balance, caught.reward);
   assert.equal(out.profile.stock[0], 49);
   assert.equal(caught.reason, 'landed');
+  // Simulate eviction after commit but before the response reaches the player.
+  const get = env.MERIT.get.bind(env.MERIT);
+  const restarted = new MebiMeritProfile({ ...get(HUB).ctx, queue: undefined }, env);
+  env.MERIT.get = id => id === HUB ? restarted : get(id);
   assert.equal((await input()).balance, caught.reward);
   assert.equal((await call('tank', { ids: [caught.id] })).balance, caught.reward);
   await assert.rejects(call('tank', { ids: ['F48'] }));

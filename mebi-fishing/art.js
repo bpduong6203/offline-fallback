@@ -251,7 +251,27 @@ function scenery(w, h, z, t, light) {
     }
 }
 
+// Rasterize the static pier once per canvas and resolution. Browsers with
+// accelerated Canvas 2D can composite it without a pixel readback.
+const piers = new WeakMap();
 function dock(w, h) {
+  const main = ctx, canvas = main.canvas, ratio = main.getTransform().a;
+  let layer = piers.get(canvas);
+  const y = Math.floor((h * 0.81 - 36) * ratio);
+  if (!layer || layer.width !== canvas.width || layer.height !== canvas.height - y) {
+    layer = document.createElement('canvas');
+    layer.width = canvas.width;
+    layer.height = canvas.height - y;
+    ctx = layer.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, -y);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    drawPier(w, h);
+    ctx = main;
+    piers.set(canvas, layer);
+  }
+  main.drawImage(layer, 0, y / ratio, layer.width / ratio, layer.height / ratio);
+}
+function drawPier(w, h) {
   const top = h * 0.81;
   rect('#7a4534', 0, top, w, h * 0.2);
   for (let i = -1; i < w / 60 + 1; i++) {
@@ -429,7 +449,7 @@ export function pointAt(canvas, room, e) {
     v = ((e.clientY - box.top) / box.height - 0.3) / 0.29;
   if (u >= 0.07 && u <= 0.93 && v >= 0 && v <= 1) return [(u - 0.07) / 0.86, v];
 }
-export function paint(canvas, room, point, now, settings, preview = false) {
+export function paint(canvas, room, point, now, settings, preview = false, peers) {
   const { w, h } = dimensions(canvas);
   const reeling = room?.people.some((m) => m.key === room.me && m.reelSnapshot);
   const ratio = Math.min(reeling ? 1.25 : 2, devicePixelRatio);
@@ -437,7 +457,7 @@ export function paint(canvas, room, point, now, settings, preview = false) {
     canvas.width = Math.round(w * ratio);
     canvas.height = Math.round(h * ratio);
   }
-  ctx = canvas.getContext('2d');
+  ctx = canvas.getContext('2d', { alpha: false });
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -476,7 +496,8 @@ export function paint(canvas, room, point, now, settings, preview = false) {
       line('#123a7350', 4, u - 12, v, u - 26, v + 4 * sin(i + 6 * t));
     }
   dock(w, h);
-  for (const m of room.people) {
+  for (const player of room.people) {
+    const m = peers ? peers.display(player, now) : player;
     const { x, size } = lane(w, room.people, room.me, m.key);
     const own = m.key === room.me;
     if (own && m.phase === 'IDLE' && !preview) {

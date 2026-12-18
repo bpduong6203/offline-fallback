@@ -13,7 +13,7 @@ const chrome = spawn(
     '--headless',
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
-    '--disable-gpu',
+    ...(process.argv.includes('--gpu') ? [] : ['--disable-gpu']),
     '--no-first-run',
     '--remote-debugging-port=0',
     `--user-data-dir=${profile}`,
@@ -172,6 +172,8 @@ try {
         return response;
       };
     })()`);
+    // Overlap the first touch with an actual delayed poll even on fast machines.
+    await until('window.latePolls > 0', 'delayed poll');
     const pos = { x: 18, y: 110 };
     assert.equal(await evaluate('document.elementFromPoint(18,110).id'), 'water');
     await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pos] });
@@ -335,6 +337,43 @@ try {
     }
     await until("document.querySelectorAll('#players button').length===4", 'four seats');
     await layouts('group');
+    if (process.argv.includes('--peers')) {
+      const { gpu } = await call('SystemInfo.getInfo');
+      console.log('Graphics', gpu.featureStatus, gpu.auxAttributes?.glRenderer);
+      await cdp('Performance.enable');
+      const cpu = async () => (await cdp('Performance.getMetrics')).metrics.find(x => x.name === 'TaskDuration').value;
+      const clients = [evaluate, ...guests.map(x => x.other)];
+      const all = expression => Promise.all(clients.map(run => run(expression)));
+      async function sample(label) {
+        const start = await cpu();
+        await all('performance.clearResourceTimings()');
+        await wait(6500);
+        const rows = await all(`(() => {
+          const calls = performance.getEntriesByType('resource').filter(x => x.name.endsWith('/mebi-fishing/api'));
+          return { ...window.fishingStats, calls: calls.length, bytes: calls.reduce((s,x)=>s+x.decodedBodySize,0) };
+        })()`);
+        console.log(label, 'host task ms', Math.round((await cpu() - start) * 1000), rows);
+        return rows.reduce((s,x) => s+x.calls, 0);
+      }
+      const before = await sample('HTTP');
+      await all("document.querySelector('.room [data-op=settings]').click()");
+      await all("document.querySelector('#direct').click();document.querySelector('[data-op=prefs]').click()");
+      for (let i = 0; i < 100; i++) {
+        if ((await all('window.fishingStats.peers')).every(n => n === 3)) break;
+        await wait(250);
+      }
+      assert.deepEqual(await all('window.fishingStats.peers'), [3,3,3,3]);
+      assert(await sample('P2P') < before * 0.75);
+      await all("document.querySelector('.room [data-op=settings]').click()");
+      await all("document.querySelector('#smooth').click();document.querySelector('[data-op=prefs]').click()");
+      await sample('P2P smooth');
+      for (const expected of [0, 3]) {
+        await click('.room [data-op=settings]');
+        await click('#direct');
+        await op('prefs');
+        await until('window.fishingStats.peers === ' + expected, 'peer reconnect');
+      }
+    }
     await Promise.all(
       [evaluate, ...guests.map((x) => x.other)].map((run) =>
         run("document.querySelector('#action').click()"),
