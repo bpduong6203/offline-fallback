@@ -140,9 +140,9 @@ test('private V2 inputs, last bait, reconnect and lost track without payout', (t
   assert.equal(back.castId, cast);
   assert.equal(back.held, false);
   assert.equal(back.ready, ready + 7500);
-  assert.equal(back.tick, 300);
+  assert.equal(back.tick, 141);
   changeCast(db, code, 'a', (s) => Object.assign(s.reel, { f: 0.9, y: 0.12, p: 0.01 }));
-  go(50);
+  go(200);
   const out = a('poll');
   assert.equal(player(out).result.reason, 'lostTrack');
   assert.equal(out.profile.stock[0], 0);
@@ -182,7 +182,7 @@ test('lighthouse requires every starting angler and excludes late joiners', (t) 
       cast.last = cast.ready = time();
       cast.reel.p = 99.99;
     });
-    go(50);
+    go(200);
     const result = send('poll');
     go(1501);
     a('poll');
@@ -495,7 +495,7 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   const hookedRoom = JSON.parse(sql.exec('SELECT data FROM fish_rooms').toArray()[0].data);
   hookedRoom.people[0].cast.reel.p = 99.99;
   sql.exec('UPDATE fish_rooms SET data=? WHERE code=?', JSON.stringify(hookedRoom), row.code);
-  now += 2050;
+  now += 2200;
   sql.exec(
     "CREATE TRIGGER reject_wallet BEFORE INSERT ON bank_log WHEN NEW.kind='FISHING_CATCH_REWARD' BEGIN SELECT RAISE(ABORT,'failure');END;",
   );

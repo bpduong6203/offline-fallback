@@ -4,6 +4,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { localServer } from './local-server.mjs';
+const argValue = name => process.argv.find(arg => arg.startsWith(name + '='))?.split('=')[1];
+const rtt = Number(argValue('--rtt') ?? 0);
+const players = Number(argValue('--players') ?? 4);
+assert([0, 50, 100, 150, 200].includes(rtt));
+assert([2, 4].includes(players));
 const app = localServer(() => '<p>Local games</p>');
 await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
 const profile = await mkdtemp(path.join(tmpdir(), 'fishing-check-'));
@@ -103,6 +108,20 @@ try {
     await cdp('Page.navigate', { url: `http://127.0.0.1:${app.server.address().port}/mebi-fishing` });
 
     const op = (name) => click('[data-op="' + name + '"]');
+    if (process.argv.includes('--lab')) {
+      for (const mode of ['local', 'still', 'plain']) {
+        await cdp('Page.navigate', { url: `http://127.0.0.1:${app.server.address().port}/mebi-fishing?reelLab=${mode}` });
+        await until("document.querySelector('#status')?.textContent.includes('Thử trên máy')", mode);
+        assert.equal(await evaluate("document.querySelectorAll('canvas').length"), mode === 'plain' ? 0 : 1);
+        const start = await evaluate("document.querySelector('.band').style.transform");
+        await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space' });
+        await until(`document.querySelector('.band').style.transform !== ${JSON.stringify(start)}`, 'lab movement');
+        await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space' });
+        assert(await evaluate("!performance.getEntriesByType('resource').some(x=>x.name.includes('mebi-fishing/api'))"));
+      }
+      console.log('Fishing local lab OK');
+      break work;
+    }
     async function layouts(stage) {
       for (const [width, height] of [
         [1440, 900],
@@ -167,13 +186,16 @@ try {
       const original = window.fetch;
       window.restoreFetch = () => { window.fetch = original; };
       window.latePolls = 0;
+      let ordinal = 0;
       window.fetch = async (url, options) => {
+        if (!options?.body || !String(url).includes('mebi-fishing/api')) return original(url, options);
+        const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const poll = JSON.parse(options.body).op === 'poll';
+        const jitter = ${rtt} ? (ordinal++ % 3) * 10 : 0;
+        if (${rtt}) await delay(${rtt}/2 + jitter);
         const response = await original(url, options);
-        if (options?.body && String(url).includes('mebi-fishing/api')) {
-          const poll = JSON.parse(options.body).op === 'poll';
-          if (poll) window.latePolls++;
-          await new Promise(resolve => setTimeout(resolve, poll ? 150 : 50));
-        }
+        if (poll) window.latePolls++;
+        await delay(${rtt} ? ${rtt}/2 + jitter + (poll ? 80 : 0) : poll ? 150 : 50);
         return response;
       };
     })()`);
@@ -245,7 +267,9 @@ try {
       await wait(50);
     }
     await space('keyUp');
-    console.log('Reel metrics', await evaluate('measureReel()'));
+    const reelMetrics = await evaluate('measureReel()');
+    console.log('Reel metrics, base RTT', rtt, reelMetrics);
+    assert(reelMetrics.inputToStyleP95 < 33, 'input-to-style P95 must remain below 33 ms');
     await until("!!document.querySelector('#result img')", 'catch');
     await evaluate('window.restoreFetch()');
     assert(await evaluate('window.latePolls > 0'));
@@ -283,6 +307,7 @@ try {
     await op('exit');
     await op('home');
     await op('create');
+    await evaluate(`document.querySelector('#size').value = '${players - 1}'`);
     await op('host');
     await until("!!document.querySelector('#roomTitle b')", 'create');
     const code = await evaluate("document.querySelector('#roomTitle b').textContent.slice(-6)");
@@ -306,7 +331,7 @@ try {
     }
 
     const guests = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < players - 1; i++) {
       const { browserContextId } = await call('Target.createBrowserContext', { disposeOnDetach: true });
       const { targetId } = await call('Target.createTarget', { url: 'about:blank', browserContextId });
       const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
@@ -340,7 +365,7 @@ try {
       await guest('join');
       guests.push({ browserContextId, other });
     }
-    await until("document.querySelectorAll('#players button').length===4", 'four seats');
+    await until(`document.querySelectorAll('#players button').length===${players}`, 'all seats');
     await layouts('group');
     if (process.argv.includes('--peers')) {
       const { gpu } = await call('SystemInfo.getInfo');
@@ -364,15 +389,15 @@ try {
       await all("document.querySelector('.room [data-op=settings]').click()");
       await all("document.querySelector('#direct').click();document.querySelector('[data-op=prefs]').click()");
       for (let i = 0; i < 100; i++) {
-        if ((await all('window.fishingStats.peers')).every(n => n === 3)) break;
+        if ((await all('window.fishingStats.peers')).every(n => n === players - 1)) break;
         await wait(250);
       }
-      assert.deepEqual(await all('window.fishingStats.peers'), [3,3,3,3]);
+      assert.deepEqual(await all('window.fishingStats.peers'), Array(players).fill(players - 1));
       assert(await sample('P2P') < before * 0.75);
       await all("document.querySelector('.room [data-op=settings]').click()");
       await all("document.querySelector('#smooth').click();document.querySelector('[data-op=prefs]').click()");
       await sample('P2P smooth');
-      for (const expected of [0, 3]) {
+      for (const expected of [0, players - 1]) {
         await click('.room [data-op=settings]');
         await click('#direct');
         await op('prefs');
@@ -402,6 +427,21 @@ try {
     await wait(350);
     for (const run of [evaluate, ...guests.map((x) => x.other)])
       assert(await run("document.querySelectorAll('#column:not([hidden])').length===1"));
+    await evaluate("window.activeReelColumn = document.querySelector('#column')");
+    await space('keyDown');
+    await until("document.querySelector('#action').textContent==='Nhả để hạ'", 'multiplayer hold');
+    const departing = guests[0].other;
+    await departing("document.querySelector('[data-op=leave]').click()");
+    await departing("document.querySelector('[data-op=exit]').click()");
+    for (let i = 0; i < 40; i++) {
+      if (await departing("!document.querySelector('.room')")) break;
+      await wait(50);
+    }
+    assert(await departing("!document.querySelector('.room')"));
+    assert(await evaluate("window.activeReelColumn === document.querySelector('#column:not([hidden])')"));
+    assert.equal(await action(), 'Nhả để hạ');
+    await space('keyUp');
+    await until("document.querySelector('#action').textContent==='Giữ để nâng'", 'multiplayer release');
     for (const guest of guests)
       await call('Target.disposeBrowserContext', { browserContextId: guest.browserContextId });
     browser.close();

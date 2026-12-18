@@ -1,5 +1,6 @@
 import { config as c, fish, rankOdds, rods, shines, shinePool, shineWeights, species } from './catalog.js';
 import { startReel, reelStep, reelSnapshot, resetInput, reelHz } from './reeling.js';
+import { reelConfig } from './reel-config.js';
 
 export const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 const clamp = (x) => Math.min(100, Math.max(0, x));
@@ -35,7 +36,7 @@ export function cast(p, zone, point, now) {
   return {
     key: crypto.randomUUID(),
     version: c.version,
-    reelVersion: 3,
+    reelVersion: reelConfig.version,
     motionSeed: crypto.getRandomValues(new Uint32Array(1))[0],
     tutorial: !p.guide && !p.tried,
     zone,
@@ -58,7 +59,7 @@ export function hook(a, now) {
     a.phase = 'REELING';
     a.hooked = now;
     a.ready = a.last = now + (a.tutorial ? 2000 : a.reelVersion === 2 ? 800 : 200);
-    a.reel = startReel(a.fish.id, a.fish.rank, a.rod.height, a.motionSeed, reelHz(a.reelVersion));
+    a.reel = startReel(a.fish.id, a.fish.rank, a.rod.height, a.motionSeed, reelHz(a.reelVersion), a.reelVersion);
     return;
   }
   // Old casts carry the original rod multipliers until they settle.
@@ -129,11 +130,14 @@ export function advance(a, p, now) {
   if (a.phase === 'BITE' && now >= a.expires) return ['late', a.expires];
   if (a.phase === 'REELING') {
     if (a.reel) a.reel.fps ??= reelHz(a.reelVersion);
-    while (a.last + c.step <= now) {
+    const buffered = a.reelVersion >= 4;
+    const commitAt = buffered ? now - reelConfig.inputWindowMs : now;
+    const stepMs = buffered ? 1000 / reelConfig.networkHz : c.step;
+    while (a.last + stepMs <= commitAt) {
       if (a.last >= a.input + c.heartbeat) resetInput(a);
-      a.last += c.step;
+      a.last += stepMs;
       if (a.reel) {
-        const steps = (a.reel.fps * c.step) / 1000;
+        const steps = (a.reel.fps * stepMs) / 1000;
         for (let i = 0; i < steps; i++) {
           const end = reelStep(a.reel);
           if (end) return [end, a.last - ((steps - 1 - i) * 1000) / a.reel.fps];

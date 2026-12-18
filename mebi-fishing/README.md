@@ -26,11 +26,12 @@ Chạy `npm run test:fishing:browser -- --peers` để so sánh ba khoảng 6,5 
 
 ## Cột nước Mebi
 
-- Lượt mới có `reelVersion: 3`. Lượt đã lưu trước đó vẫn dùng luật cũ. Không cần chuyển đổi kho hoặc sổ. Cả 90 loài dùng 8 kiểu bơi theo phần số của mã cá. Thời gian chuẩn bị là 200 ms sau hướng dẫn, 2 giây cho lượt hướng dẫn.
-- `reeling.js` mô phỏng 120 bước/giây, sáu bước mỗi nhịp máy chủ 50 ms. Bảng `motion` chứa tốc độ, khoảng đổi đích theo đơn vị 1/60 giây, mức tăng và giảm tiến độ mỗi giây. Máy chủ thử trước đường bơi để tránh lượt thắng khi bỏ tay hoặc giữ liên tục.
-- `column.js` hiển thị trạng thái riêng và dự đoán thao tác chưa xác nhận. Chỉ máy chủ quyết định kết quả. Bắt hoàn hảo được ghi vào sổ khi cá chưa từng rời vùng, không tăng thưởng.
+- Lượt mới dùng mô phỏng v4 ở 60 Hz. Lượt đang dở dùng phiên bản đã lưu. Thời gian chuẩn bị là 200 ms sau hướng dẫn và 2 giây trong lượt hướng dẫn. Bấm và nhả trong thời gian chuẩn bị được xếp theo thứ tự.
+- `reel-config.js` chứa thông số vật lý. Gia tốc nâng và hạ là 1,6 chiều cao cột/giây², còn 0,96 khi cá ở trong vùng. Giới hạn tốc độ thanh là 1,1 chiều cao cột/giây. Hệ số nảy đáy và đỉnh là 0,35 và 0,15. Cá chuyển dần về tốc độ mục tiêu, với hệ số 0,2 mỗi bước và tốc độ tối đa bằng 52% bảng cũ. Cả 90 loài giữ 8 kiểu bơi, mức cộng/trừ tiến độ và kích thước vùng bắt theo cấp cần.
+- `reel-input.js` theo dõi chuột, chạm và Space. `reel-client.js` mô phỏng trên máy người chơi và phát lại thao tác đang chờ xác nhận. `column.js` cập nhật thanh, cá và tiến độ qua transform. `reeling.js` dùng cùng công thức ở client và server. Server chốt mô phỏng sau 150 ms để nhận input về đúng tick. Độ trễ này áp dụng cho xác thực và kết quả trên server. Thanh kéo vẫn bắt đầu chuyển động trên máy người chơi khi nhận input. Chỉ server ghi nhận kết quả và phần thưởng.
 - Chạy `node --test tests/fishing-reeling.test.mjs` để xem tỷ lệ thắng và thời gian trung bình cho các loài đã mở với cần cấp 1, 5, 10. Điều khiển trong bài thử là mô phỏng, không phản ánh tỷ lệ thắng của người thật.
-- Khi chạy trên localhost, nhấn **F3** trong game hoặc thêm `?debugReel=1` vào URL để xem số liệu. Input đo từ lúc xử lý thao tác đến lúc đặt vị trí DOM trên khung vẽ, chưa gồm độ trễ vật lý của màn hình. Server 20 Hz là nhịp mô phỏng, không phải số phản hồi HTTP mỗi giây. Game dùng JavaScript thuần, không có React.
+- Trên localhost, nhấn **F3** hoặc dùng `?debugReel=1` để xem nhịp khung hình, độ trễ cập nhật DOM, tick, RTT, jitter, vị trí, vận tốc, gia tốc và hiệu chỉnh. Server cập nhật theo nhịp 20 Hz. Client vẫn nhận snapshot qua HTTP theo nhịp hiện có. Các phép đo DOM chưa bao gồm thời gian màn hình hiển thị khung hình.
+- `?reelLab=local`, `?reelLab=still` và `?reelLab=plain` lần lượt mở mô phỏng cục bộ, cá đứng yên và chế độ bỏ hiệu ứng nền trên localhost. Lab dùng dữ liệu cố định và không gọi API Fishing. Chạy `npm run test:fishing:browser -- --lab` để kiểm tra. Dùng `--players=2` và `--rtt=200` để thử hai người với gửi và nhận chậm, có jitter. Các mức RTT hỗ trợ là 0, 50, 100, 150 và 200 ms.
 - `npm run test:fishing:browser -- --soak` kiểm tra 50 lượt thả, giật, kéo và thu cần trên Chrome. Bài thử rút ngắn thời gian chờ cá trong tiến trình test cục bộ và lấy số liệu sau khi thu gom rác ở lượt 5, 25, 50.
 
 ## Cấp cần và bậc cá

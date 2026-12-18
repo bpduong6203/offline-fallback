@@ -1,0 +1,18 @@
+export const reelConfig = Object.freeze({
+  version: 4,
+  fps: 60,
+  acceleration: 1.6,
+  insideMultiplier: 0.6,
+  maxVelocity: 1.1,
+  bottomBounce: 0.35,
+  topBounce: 0.15,
+  minimumBounceVelocity: 0.08,
+  fishSmoothing: 0.2,
+  fishApproach: 4,
+  fishSpeedMultiplier: 0.52,
+  networkHz: 20,
+  inputWindowMs: 150,
+  maxReplaySteps: 60,
+  maxFrameSteps: 6,
+  inputBatch: 12,
+});

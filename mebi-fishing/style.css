@@ -923,12 +923,15 @@ aside:not(:empty) {
   position: absolute;
   left: 11px;
   bottom: 5%;
+  height: 80%;
+  display: flex;
+  align-items: flex-end;
   color: #beffff;
   animation: bubbles 4s infinite linear;
 }
 @keyframes bubbles {
   to {
-    bottom: 85%;
+    transform: translateY(-100%);
     opacity: 0;
   }
 }
@@ -994,6 +997,19 @@ aside:not(:empty) {
 }
 #column:not([hidden]) :is(.swimmer, .band, .gauge div) {
   will-change: transform;
+  transition: none;
+  animation: none;
+  pointer-events: none;
+}
+.reel-lab-plain #column,
+.reel-lab-plain #column * {
+  animation: none !important;
+  box-shadow: none;
+  filter: none;
+}
+.reel-lab-plain .glass::before,
+.reel-lab-plain .glass::after {
+  display: none;
 }
 .danger .gauge div {
   background: #ff834b;

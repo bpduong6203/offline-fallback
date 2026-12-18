@@ -2,6 +2,7 @@ import { config as c, zones, signals, baits, skins, rods, exhibit } from './cata
 import { advance, cast, hook, migration, record, resume, snapshot } from './engine.js';
 import { check } from '../src/bank-engine.js';
 import { inputEdge, resetInput } from './reeling.js';
+import { reelConfig } from './reel-config.js';
 
 const uuid = () => crypto.randomUUID();
 const code = () =>
@@ -204,13 +205,16 @@ function command(ctx, p, r, m, b, now) {
       // An in-flight packet sent before a pause must not raise the band on reconnect.
       if (a.reel && b.ready != null && b.ready !== a.ready) return;
       const edges = a.reel && b.edges ? b.edges : [b];
-      check(Array.isArray(edges) && edges.length > 0 && edges.length <= 12, 'Gói thao tác không hợp lệ');
+      check(Array.isArray(edges) && edges.length > 0 && edges.length <= reelConfig.inputBatch, 'Gói thao tác không hợp lệ');
       for (const edge of edges) {
         check(
           typeof edge?.held === 'boolean' && Number.isSafeInteger(edge.seq) && edge.seq > 0,
           'Lệnh không hợp lệ',
         );
         if (edge.seq <= (a.seq || 0)) continue;
+        // A burst can exceed the available ticks. Acknowledge the prefix so
+        // the client can resend the remaining transitions after the next step.
+        if (a.reelVersion >= 4 && a.reel.edges.length >= reelConfig.inputBatch) break;
         check(!a.reel || a.reel.edges.length < 12, 'Thao tác quá nhanh');
         inputEdge(a, edge, now);
       }

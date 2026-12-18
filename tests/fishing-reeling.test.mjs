@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fish, rods, requiredLevel } from '../mebi-fishing/catalog.js';
 import { advance, hook, resume, snapshot } from '../mebi-fishing/engine.js';
-import { predictEdge, sampleReel, syncReel, correctionMs } from '../mebi-fishing/column.js';
-import { contains, lift, initialReel, startReel, reelStep, inputEdge } from '../mebi-fishing/reeling.js';
+import { predictEdge, sampleReel, syncReel, correctionMs } from '../mebi-fishing/reel-client.js';
+import { acceleration, contains, lift, initialReel, startReel, reelStep, inputEdge } from '../mebi-fishing/reeling.js';
+import { reelConfig } from '../mebi-fishing/reel-config.js';
 
 function hooked(version = 3) {
   const a = {
@@ -197,5 +198,109 @@ test('fixed seeds for every unlocked species at levels 1, 5 and 10', () => {
       stats.map((x) => [x.wins / count, (x.ticks / 120 / count).toFixed(2)]),
     );
     assert.equal(won.size, available.length);
+  }
+});
+
+test('version 4 applies symmetric acceleration, inside multiplier, and bounded bounce', () => {
+  const s = initialReel('F01', 0, 0.24, 10, 60, 4);
+  assert.equal(acceleration(s, true), 0.96);
+  assert.equal(acceleration(s, false), -0.96);
+  s.f = 0.8;
+  assert.equal(acceleration(s, true), 1.6);
+  assert.equal(acceleration(s, false), -1.6);
+  s.v = 0.3;
+  lift(s, false);
+  assert(s.v > 0.27 && s.y > 0.28);
+  Object.assign(s, { y: 0.121, v: -1 });
+  lift(s, false);
+  assert.equal(s.y, 0.12);
+  assert(s.v > 0.35 && s.v < 0.37);
+  Object.assign(s, { y: 0.879, v: 1 });
+  lift(s, true);
+  assert.equal(s.y, 0.88);
+  assert(s.v < -0.15 && s.v > -0.16);
+  for (let i = 0; i < 120; i++) lift(s, false);
+  assert.equal(s.y, 0.12);
+  assert.equal(s.v, 0);
+  lift(s, true);
+  assert(s.y > 0.12);
+});
+
+test('version 4 preserves a prep tap and the same input ticks under 0–200 ms RTT with jitter', () => {
+  function run(oneWay, jitter) {
+    const a = hooked(4);
+    const edges = [{ seq: 1, tick: 0, held: true }, { seq: 2, tick: 1, held: false }];
+    for (const e of edges) inputEdge(a, e, a.ready - 20);
+    let arrival = a.ready;
+    for (let i = 0; i < 12; i++) {
+      const tick = 5 + i * 6;
+      arrival = Math.max(arrival, a.ready + Math.ceil(tick * 1000 / 60) + oneWay + (i % 2) * jitter);
+      advance(a, {}, arrival);
+      inputEdge(a, { seq: i + 3, tick, held: i % 2 === 0 }, arrival);
+    }
+    advance(a, {}, a.ready + reelConfig.inputWindowMs + 1400);
+    return a.reel;
+  }
+  for (const rtt of [0, 50, 100, 150, 200]) assert.deepEqual(run(rtt / 2, 20), run(0, 0));
+});
+
+test('version 4 renders the same input at 30 through 144 Hz without a server response', () => {
+  const run = (hz) => {
+    const a = hooked(4);
+    syncReel(null);
+    syncReel(snapshot(a, a.ready, true).reelSnapshot, a.ready, () => {}, 0);
+    predictEdge(true, 1, 0);
+    predictEdge(false, 2, 1);
+    for (let step = 1; step < hz / 4; step++) sampleReel(step * 1000 / hz);
+    return sampleReel(250);
+  };
+  const reference = run(60);
+  for (const fps of [30, 90, 120, 144]) assert.deepEqual(run(fps), reference);
+  assert(reference.y < 0.28);
+});
+
+test('version 4 still handles a short press after a 500 ms snapshot gap', () => {
+  const a = hooked(4);
+  syncReel(null);
+  syncReel(snapshot(a, a.ready, true).reelSnapshot, a.ready, () => {}, 0);
+  for (let frame = 1; frame <= 54; frame++) sampleReel(frame * 1000 / 60);
+  const before = sampleReel(900);
+  predictEdge(true, 1, 900);
+  const pressed = sampleReel(917);
+  assert(pressed.y > before.y);
+  predictEdge(false, 2, 918);
+  const released = sampleReel(950);
+  assert(released.v < pressed.v);
+  assert(released.renderTick > 55);
+});
+
+test('version 4 all catalog fish with fixed seeds and level-one hitbox', () => {
+  for (const level of [1, 5, 10]) {
+    const wins = [0, 0, 0];
+    for (const f of fish) {
+      let won = false;
+      for (const seed of [48271, 96542, 144813]) {
+        const start = startReel(f.id, f.rank, rods[level - 1].height, seed + f.i, 60, 4);
+        for (const mode of [0, 1, 2]) {
+          const state = structuredClone(start);
+          let outcome;
+          while (!outcome) {
+            if (state.tick % 2 === 0) {
+              const error = state.f + state.vf * 0.15 - state.y;
+              const desired = Math.max(-0.8, Math.min(0.8, error * 3));
+              state.held = mode === 2 ? state.v < desired : mode === 1;
+            }
+            outcome = reelStep(state);
+          }
+          if (outcome === 'landed') {
+            wins[mode]++;
+            if (mode === 2) won = true;
+          }
+        }
+      }
+      assert.ok(won, `Level ${level} ${f.id}`);
+    }
+    assert.deepEqual(wins.slice(0, 2), [0, 0]);
+    console.log('V4 level', level, 'idle / held / control wins', wins, '/', fish.length * 3);
   }
 });

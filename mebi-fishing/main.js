@@ -22,13 +22,18 @@ import {
 } from './catalog.js';
 import { paint, icon, pointAt, releaseCanvases } from './art.js';
 import { createLake } from './lake.js';
-import { column, drawColumn, syncReel, predictEdge, invalidateReel } from './column.js';
+import { column, drawColumn } from './column.js';
+import { syncReel, predictEdge, pendingInputs, invalidateReel } from './reel-client.js';
+import { createReelInput } from './reel-input.js';
 import { createPeers } from './peers.js';
 import { metrics } from './debug.js';
+import { mountReelLab } from './reel-lab.js';
 const lifetime = new AbortController();
 const listen = (target, name, handler) => target.addEventListener(name, handler, { signal: lifetime.signal });
-let activePointer = null,
-  spaceDown = false;
+const reelInput = createReelInput(press, (active, cancel) => {
+  if (cancel) toggled = false;
+  if (!active && !toggled && held) control(false);
+});
 const $ = (s) => document.querySelector(s),
   app = $('#app'),
   modal = $('#modal');
@@ -335,14 +340,12 @@ async function enter(op, details = {}) {
         return;
     }
     e.preventDefault();
-    activePointer = e.pointerId;
-    room.setPointerCapture(e.pointerId);
-    press();
+    reelInput.pointerDown(e, room);
   };
   action.onclick = (e) => {
     if (e.detail === 0 && me.phase !== 'REELING') press();
   };
-  room.onlostpointercapture = pointerEnd;
+  room.onlostpointercapture = reelInput.pointerEnd;
   update();
   window.scrollTo(0, 0);
 }
@@ -516,11 +519,37 @@ function update() {
   );
 }
 
+let reelFlight = false;
+function flushReel(heartbeat = false) {
+  if (reelFlight || !me?.reelSnapshot || r.watch) return;
+  const edges = pendingInputs();
+  if (!edges.length && heartbeat) edges.push({ seq: ++inputSeq, held });
+  if (!edges.length) return;
+  const { castKey, reelSnapshot } = me;
+  reelFlight = true;
+  safe(() => send('input', { cast: castKey, ready: reelSnapshot.ready, edges })).finally(() => {
+    reelFlight = false;
+    // A release queued while the tab was hiding can still leave immediately
+    // after the current batch, even if the browser throttles its timers.
+    if (me?.castKey === castKey && me.reelSnapshot?.ready === reelSnapshot.ready &&
+        me.reelSnapshot.ackSeq >= edges[0].seq && pendingInputs()[0]?.seq > edges[0].seq) {
+      flushReel();
+    }
+  });
+}
 function control(value) {
   if (stage !== 'room' || r.watch || me.phase !== 'REELING') return;
   const changed = held !== value;
   held = value;
   if (changed) peers.send({ held });
+  if (me.reelSnapshot?.version >= 4) {
+    if (changed) {
+      predictEdge(value, ++inputSeq, performance.now());
+      $('#action').textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
+    }
+    flushReel(!changed);
+    return;
+  }
   const seq = ++inputSeq;
   const edges = predictEdge(value, seq, performance.now(), changed);
   if (changed && me.reelSnapshot) $('#action').textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
@@ -528,20 +557,8 @@ function control(value) {
   const ready = me.reelSnapshot.ready;
   safe(() => send('input', { cast: me.castKey, ready, edges }));
 }
-function release() {
-  if (held && !toggled && activePointer === null && !spaceDown) control(false);
-}
-function pointerEnd(e) {
-  if (activePointer !== e.pointerId) return;
-  activePointer = null;
-  if (e.type === 'pointercancel') toggled = false;
-  release();
-}
 function stop() {
-  activePointer = null;
-  spaceDown = false;
-  toggled = false;
-  release();
+  reelInput.reset();
 }
 function press() {
   if (stage !== 'room' || modal.open || $('#action').disabled || castBusy) return;
@@ -570,8 +587,8 @@ function press() {
 }
 listen(window, 'blur', stop);
 listen(window, 'orientationchange', stop);
-listen(window, 'pointercancel', pointerEnd);
-listen(window, 'pointerup', pointerEnd);
+listen(window, 'pointercancel', reelInput.pointerEnd);
+listen(window, 'pointerup', reelInput.pointerEnd);
 listen(document, 'visibilitychange', () => {
   if (document.hidden) {
     stop();
@@ -590,16 +607,10 @@ listen(document, 'keydown', (e) => {
   if (e.code !== 'Space' || stage !== 'room' || modal.open || e.target.matches('input,select,textarea'))
     return;
   e.preventDefault();
-  if (!e.repeat) {
-    spaceDown = true;
-    press();
-  }
+  reelInput.keyDown(e);
 });
 listen(document, 'keyup', (e) => {
-  if (e.code === 'Space') {
-    spaceDown = false;
-    release();
-  }
+  if (e.code === 'Space') reelInput.keyUp();
 });
 function rodHint() {
   const next = requiredLevel.findIndex((level) => level > p.level);
@@ -933,7 +944,12 @@ listen(document, 'click', (e) => {
   });
 });
 const pollTimer = setInterval(() => {
-  if (stage !== 'room' || !r || queued) return;
+  if (stage !== 'room' || !r) return;
+  if (!r.watch && me?.reelSnapshot?.version >= 4 && pendingInputs().length) {
+    flushReel();
+    return;
+  }
+  if (queued) return;
   // Leave headroom for a slow response within the 2500 ms seat lease.
   const quiet = r.capacity === 1 || (r.size > 1 && peers.count() === r.size - 1);
   const delay = r.watch ? 1200 : held ? 150 : me.phase === 'IDLE' ? (quiet ? 1250 : 650)
@@ -947,7 +963,7 @@ let frame = 0,
   raf = 0;
 function draw(ms) {
   raf = requestAnimationFrame(draw);
-  if (me?.reelSnapshot) drawColumn($('#column'));
+  drawColumn(me?.reelSnapshot ? $('#column') : null);
   const reeling = stage === 'room' && !!me?.reelSnapshot && !r.watch;
   const fast = smooth && ms >= cooldown && !reeling && !p?.settings.reduced;
   if (!p || ms - frame < (p.settings.reduced ? 100 : reeling ? 48 : fast ? 16 : 32)) return;
@@ -981,9 +997,15 @@ function draw(ms) {
     paint(demo, { zone: 0, me: 'demo', people: [actor] }, point, ms, p.settings, true);
   }
 }
-raf = requestAnimationFrame(draw);
-metrics?.running(true);
+const lab = metrics && new URLSearchParams(location.search).get('reelLab');
+const labMode = ['local', 'still', 'plain'].includes(lab);
+if (labMode) mountReelLab(app, lab);
+else {
+  raf = requestAnimationFrame(draw);
+  metrics?.running(true);
+}
 listen(window, 'pagehide', (event) => {
+  if (labMode) return;
   stop();
   cancelAnimationFrame(raf);
   raf = 0;
@@ -999,12 +1021,12 @@ listen(window, 'pagehide', (event) => {
   }
 });
 listen(window, 'pageshow', (event) => {
-  if (!event.persisted || raf) return;
+  if (labMode || !event.persisted || raf) return;
   raf = requestAnimationFrame(draw);
   metrics?.running(true);
   if (stage === 'room') safe(() => send('poll'));
 });
-safe(async () => {
+if (!labMode) safe(async () => {
   await home();
   if ($('#code').value && !r) await handle('preview');
 });

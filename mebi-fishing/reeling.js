@@ -1,4 +1,6 @@
-// Version 2 casts already in flight retain the original 60 Hz integration.
+import { reelConfig } from './reel-config.js';
+
+// Versions 2 and 3 retain their original integration for casts already in flight.
 export const physics = {
   fps: 120,
   up: 5.5,
@@ -9,7 +11,7 @@ export const physics = {
   bounce: 0.12,
   minBounce: 0.4,
 };
-export const reelHz = (version) => (version === 2 ? 60 : physics.fps);
+export const reelHz = (version) => (version >= 4 ? reelConfig.fps : version === 2 ? 60 : physics.fps);
 // Swim durations are stored as 60 Hz units to preserve the seeded paths.
 export const motion = [
   [0.2, 96, 144, 14, 8],
@@ -20,7 +22,25 @@ export const motion = [
 ];
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export const contains = (s) => Math.abs(s.f - s.y) <= s.H / 2 + 0.000001 + Number.EPSILON;
+export function acceleration(s, held) {
+  return (held ? 1 : -1) * reelConfig.acceleration * (contains(s) ? reelConfig.insideMultiplier : 1);
+}
 export function lift(s, held) {
+  if (s.version >= 4) {
+    const dt = 1 / s.fps;
+    const { maxVelocity, minimumBounceVelocity, bottomBounce, topBounce } = reelConfig;
+    s.v = clamp(s.v + acceleration(s, held) * dt, -maxVelocity, maxVelocity);
+    s.y += s.v * dt;
+    const low = s.H / 2, high = 1 - low;
+    if (s.y <= low && s.v < 0) {
+      s.y = low;
+      s.v = s.v < -minimumBounceVelocity ? -s.v * bottomBounce : 0;
+    } else if (s.y >= high && s.v > 0) {
+      s.y = high;
+      s.v = s.v > minimumBounceVelocity ? -s.v * topBounce : 0;
+    }
+    return;
+  }
   const legacy = s.fps === 60;
   const dt = 1 / (s.fps ?? physics.fps);
   const reversing = held ? s.v < 0 : s.v > 0;
@@ -39,8 +59,9 @@ export function lift(s, held) {
     s.v = 0;
   }
 }
-export function initialReel(id, rank, H, seed, fps = physics.fps) {
+export function initialReel(id, rank, H, seed, fps = physics.fps, version) {
   return {
+    ...(version && { version }),
     fps,
     y: 0.28,
     f: 0.28,
@@ -92,19 +113,43 @@ function target(s) {
   s.goal = clamp(s.goal, 0.06, 0.94);
   if (Math.abs(s.goal - s.f) < 0.1) s.goal = s.f + open * 0.15;
 }
+// Client and server integrate the current segment with the same fixed step.
+// Only the server can select the next segment.
+export function swim(s) {
+  const [speed] = motion[s.rank];
+  const max = speed * reelConfig.fishSpeedMultiplier;
+  const desired = s.warning || s.goal == null ? 0 : clamp((s.goal - s.f) * reelConfig.fishApproach, -max, max);
+  if (s.warning) s.warning--;
+  else if (s.remaining > 0) s.remaining--;
+  s.vf += (desired - s.vf) * reelConfig.fishSmoothing;
+  const next = clamp(s.f + s.vf / s.fps, 0.06, 0.94);
+  if ((next === 0.06 && s.vf < 0) || (next === 0.94 && s.vf > 0)) s.vf = 0;
+  s.f = next;
+}
+export function updateProgress(s) {
+  const [, , , gain, loss] = motion[s.rank];
+  s.p = clamp(s.p + (contains(s) ? gain : -loss) / s.fps, 0, 100);
+}
+export function advanceFish(s) {
+  if (!s.remaining && !s.warning) target(s);
+  swim(s);
+}
 export function reelStep(s) {
   while (s.edges.length && s.edges[0].tick <= s.tick) s.held = s.edges.shift().held;
   lift(s, s.held);
   const [speed, , , gain, loss] = motion[s.rank];
-  if (!s.remaining) target(s);
-  if (s.warning) {
-    s.warning--;
-    s.vf = 0;
-  } else {
-    s.remaining--;
-    s.vf = clamp((s.goal - s.f) * s.fps, -speed, speed);
-    s.f += s.vf / s.fps;
-    if (s.f === s.goal) s.vf = 0;
+  if (s.version >= 4) advanceFish(s);
+  else {
+    if (!s.remaining) target(s);
+    if (s.warning) {
+      s.warning--;
+      s.vf = 0;
+    } else {
+      s.remaining--;
+      s.vf = clamp((s.goal - s.f) * s.fps, -speed, speed);
+      s.f += s.vf / s.fps;
+      if (s.f === s.goal) s.vf = 0;
+    }
   }
   if (contains(s)) {
     if (s.outside >= s.fps * 0.3) s.returns++;
@@ -121,9 +166,9 @@ export function reelStep(s) {
   if (s.tick >= 45 * s.fps) return 'timeout';
 }
 // Reject passive paths before play. The chosen path never depends on live input.
-export function startReel(id, rank, H, seed, fps = physics.fps) {
+export function startReel(id, rank, H, seed, fps = physics.fps, version) {
   for (let attempt = 0; attempt < 64; attempt++) {
-    const start = initialReel(id, rank, H, seed, fps);
+    const start = initialReel(id, rank, H, seed, fps, version);
     const passiveWin = [false, true].some((held) => {
       const probe = { ...start, held };
       let outcome;
@@ -133,7 +178,7 @@ export function startReel(id, rank, H, seed, fps = physics.fps) {
     if (!passiveWin) return start;
     seed = (seed + 0x9e3779b9) >>> 0;
   }
-  return initialReel(id, rank, H, seed, fps);
+  return initialReel(id, rank, H, seed, fps, version);
 }
 export function inputEdge(a, b, now) {
   const s = a.reel;
@@ -143,15 +188,17 @@ export function inputEdge(a, b, now) {
     a.held = b.held;
     return;
   }
-  if (now < a.ready) {
+  if (now < a.ready && a.reelVersion < 4) {
     s.held = b.held;
     return;
   }
   const last = s.edges.at(-1);
   if ((last?.held ?? s.held) === b.held) return;
   // Never rewrite simulated time. Separate press and release even in one network frame.
-  const estimate = Number.isSafeInteger(b.tick) ? b.tick : s.tick;
-  const tick = Math.max(last ? last.tick + 1 : s.tick, clamp(estimate, s.tick, s.tick + s.fps / 20 - 1));
+  const wallTick = Math.max(0, Math.floor(((now - a.ready) * s.fps) / 1000));
+  const latest = a.reelVersion >= 4 ? Math.max(s.tick, wallTick + 1) : s.tick + s.fps / 20 - 1;
+  const estimate = Number.isSafeInteger(b.tick) ? b.tick : a.reelVersion >= 4 ? wallTick : s.tick;
+  const tick = Math.max(last ? last.tick + 1 : s.tick, clamp(estimate, s.tick, latest));
   s.edges.push({ tick, held: b.held });
 }
 export function resetInput(a) {
@@ -178,6 +225,9 @@ export function reelSnapshot(a, now) {
     returns,
     edges: a.reel.edges,
     warning: warning > 0,
+    ...(a.reelVersion >= 4 && {
+      motion: { goal: a.reel.goal, remaining: a.reel.remaining, warning, rank: a.reel.rank },
+    }),
     ready: a.ready,
     at: a.last,
     until: a.ready + 45000,
