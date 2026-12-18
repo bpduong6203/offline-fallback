@@ -58,7 +58,6 @@ export function advance(a,now,emit=(...args)=>{},current=policy){
   l.defaulted=true;
   points(a,-p.defaultPenalty,'Nợ quá hạn kéo dài',l.due+p.grace*DAY+1,l.id+':default');
  }
- if(now>=l.due)a.cleanFrom=now;
 }
 export function overview(a,f,balance,now){
  const t=totals(a),p=a.loan?.policy||f.policy;
@@ -106,6 +105,9 @@ export function pay(a,f,amount,balance,now,waive=false){
  }
  let closed=null;
  if(!totals(a).debt){
+  // While overdue, advance() caps clean-day credit at the due date.
+  // Restart the clean period once when the overdue contract closes.
+  if(!l.legacy&&now>=l.due)a.cleanFrom=now;
   if(!waive&&!l.legacy&&now<=l.due&&!l.waived){
    const month=dateVN(now).slice(0,7);
    if(a.paidMonth!==month){a.paidMonth=month;a.earned=0;}

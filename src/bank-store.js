@@ -1,6 +1,6 @@
 import {policy,advance,customer,overview,totals,pay,lend,transferQuote,preview,points,dateVN,check,BankError} from './bank-engine.js';
 import {quote,validStake} from '../mebi-battleship/rules.js';
-import {fishing} from '../mebi-fishing/service.js';
+import {fishingTransaction} from '../mebi-fishing/service.js';
 import {dailySchema} from './daily-schema.js';
 export const HUB='mebi-bank:v1';
 const tables=['merit_balance','merit_debt','merit_transactions','merit_reward_cooldowns','merit_fortune','daily_receipts','daily_calendar','tea_save','tea_archives','naval_inventory','naval_receipts'];
@@ -44,15 +44,22 @@ function log(sql,owner,kind,at,amount,before,after,detail={}){
 const fundOf=sql=>parse(one(sql,'SELECT data FROM bank_state WHERE id=1'));
 function saveFund(sql,f){
  check(money(f.cash)&&money(f.outstanding),'Quỹ không hợp lệ.');
- sql.exec('INSERT OR REPLACE INTO bank_state VALUES(1,?)',JSON.stringify(f));
+ const data=JSON.stringify(f),stored=one(sql,'SELECT data FROM bank_state WHERE id=1');
+ if(!stored)sql.exec('INSERT INTO bank_state VALUES(1,?)',data);
+ else if(stored.data!==data)sql.exec('UPDATE bank_state SET data=? WHERE id=1',data);
 }
 function read(sql,id){return parse(one(sql,'SELECT data FROM bank_users WHERE id=?',id))}
 function save(sql,a,f){
  for(const e of a.events)log(sql,a.id,'SCORE',e.at,e.delta,e.score-e.delta,e.score,{...e,ref:a.id+':'+e.ref});
  a.events=[];
- sql.exec('UPDATE bank_users SET alias=?,data=? WHERE id=?',a.name.toLowerCase(),JSON.stringify(a),a.id);
+ const alias=a.name.toLowerCase(),data=JSON.stringify(a);
+ const stored=one(sql,'SELECT alias,data FROM bank_users WHERE id=?',a.id);
+ if(stored&&(stored.alias!==alias||stored.data!==data))
+  sql.exec('UPDATE bank_users SET alias=?,data=? WHERE id=?',alias,data,a.id);
  const db=scoped({sql},a.id).sql;
- db.exec('UPDATE merit_debt SET debt=? WHERE id=1',totals(a).principal);
+ const principal=totals(a).principal;
+ const debt=one(db,'SELECT debt FROM merit_debt WHERE id=1');
+ if(debt&&debt.debt!==principal)db.exec('UPDATE merit_debt SET debt=? WHERE id=1',principal);
  saveFund(sql,f);
 }
 const balance=(sql,id)=>one(scoped({sql},id).sql,'SELECT balance FROM merit_balance WHERE id=1').balance;
@@ -399,7 +406,7 @@ export async function hub(profile,request,Profile){
     return balance(sql,owner)-before;
    }
   };
-  return reply(storage.transactionSync(()=>fishing(sql,id,body,Date.now(),wallet)));
+  return reply(fishingTransaction(storage,id,body,Date.now(),wallet,profile.fishingPresence??=new Map()));
  }
  if(path.startsWith('/bank/')){
   const action=path.slice(6);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { fishing } from '../mebi-fishing/service.js';
+import { fishing, fishingTransaction } from '../mebi-fishing/service.js';
 import { createPeers } from '../mebi-fishing/peers.js';
 import { advance, cast, hook, migration, roll, rollShine, step, record } from '../mebi-fishing/engine.js';
 import { config, baits, rods, fish, skins, shines, shinePool, exhibit, rankOdds } from '../mebi-fishing/catalog.js';
@@ -10,7 +10,7 @@ import { fishingApi } from '../mebi-fishing/api.js';
 import { HUB } from '../src/bank-store.js';
 import { MebiMeritProfile } from '../src/mebi-merit-room.js';
 
-function setup(t) {
+function setup(t, optimized = false) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const sql = {
@@ -34,25 +34,71 @@ function setup(t) {
     },
   };
   let time = 1000000;
+  const presence = new Map();
+  const storage = { sql, transactionSync(fn) {
+    db.exec('BEGIN');
+    try {
+      const out = fn();
+      db.exec('COMMIT');
+      return out;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  } };
   const client = (id, tab = 'main') => {
     let seat;
     return (op, b = {}) => {
-      db.exec('BEGIN');
-      try {
-        const out = fishing(sql, id, { op, tab, seat, key: crypto.randomUUID(), ...b }, time, wallet);
-        seat = out.room?.me;
-        db.exec('COMMIT');
-        return out;
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
+      const body = { op, tab, seat, key: crypto.randomUUID(), ...b };
+      const out = optimized
+        ? fishingTransaction(storage, id, body, time, wallet, presence)
+        : storage.transactionSync(() => fishing(sql, id, body, time, wallet));
+      seat = out.room?.me;
+      return out;
     };
   };
-  return { client, db, wallet, go: (ms) => (time += ms), time: () => time };
+  return { client, db, wallet, presence, go: (ms) => (time += ms), time: () => time };
 }
 const room = { title: 'Hồ nhà', zone: 0, size: 4, public: true };
 const point = [0.2, 0.4];
+test('four idle seats checkpoint heartbeat together and watcher polls do not write', t => {
+  const { client, db, go } = setup(t, true);
+  const [a, ...guests] = ['a', 'b', 'c', 'd'].map(id => client(id));
+  const { code } = a('create', room).room;
+  for (const guest of guests) guest('join', { code, zone: 0 });
+  const tabs = [a, ...guests];
+  const changes = () => db.prepare('SELECT total_changes() AS n').get().n;
+  const before = changes();
+  for (let i = 0; i < 60; i++) {
+    go(160);
+    assert(tabs[i % 4]('poll').room.people.every(m => !m.away));
+  }
+  assert.equal(changes() - before, 4);
+  const checkpoint = changes();
+  assert.equal(client('a', 'watch')('poll').room.watch, true);
+  assert.equal(changes(), checkpoint);
+  a('cast', { point });
+  assert.equal(JSON.parse(db.prepare('SELECT data FROM fish_rooms WHERE code=?').get(code).data).people[0].cast.phase, 'CASTING');
+});
+
+test('evicting idle presence between checkpoints preserves seats and later expires inactive seats', t => {
+  const { client, go, presence } = setup(t, true);
+  const a = client('a'), b = client('b');
+  const { code } = a('create', room).room;
+  const key = b('join', { code, zone: 0 }).room.me;
+  go(700); a('poll'); b('poll');
+  go(700); a('poll'); b('poll');
+  go(1300);
+  presence.clear();
+  const guest = reply => reply.room.people.find(m => m.key === key);
+  assert.equal(guest(a('poll')).away, false);
+  assert.equal(guest(b('poll')).away, false);
+  go(2400);
+  assert.equal(guest(a('poll')).away, false);
+  go(110);
+  assert.equal(guest(a('poll')).away, true);
+  assert.equal(b('resume').room.me, key);
+});
 test('peer packets affect presentation only and stale inputs are ignored', (t) => {
   const original = globalThis.RTCPeerConnection;
   const channel = { label: 'fishing-v1', readyState: 'open' };
@@ -85,7 +131,7 @@ test('peer packets affect presentation only and stale inputs are ignored', (t) =
   assert.equal(peers.display(player, 1000), player);
 });
 test('signaling is private to active seats, expires and cannot grant rewards', (t) => {
-  const { client, go, db } = setup(t);
+  const { client, go, db } = setup(t, true);
   const host = client('a'), guest = client('b'), watch = client('b', 'other');
   const { code, me } = host('create', room).room;
   const to = guest('join', { code, zone: 0 }).room.me;

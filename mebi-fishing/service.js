@@ -118,12 +118,16 @@ function depart(ctx, r, m, at) {
   r.people = r.people.filter((x) => x !== m);
   if (r.owner === m.id) r.owner = (r.people.find(online) || r.people[0])?.id;
 }
-function update(ctx, r, now, returning) {
+const idleCheckpointMs = 2000;
+
+function update(ctx, r, now, returning, coldSeats) {
   now = Math.max(now, r.time);
   r.time = now;
   const outcomes = [];
   for (const m of r.people) {
-    if (now - m.seen >= c.lease) m.away ??= m.seen + c.lease;
+    // After eviction we may have lost up to one idle checkpoint of presence.
+    const grace = coldSeats?.has(m.key) ? idleCheckpointMs : 0;
+    if (now - m.seen >= c.lease + grace) m.away ??= m.seen + c.lease;
     const a = m.cast;
     if (a) {
       const end = advance(a, ctx.user(m.id), m.away ?? now);
@@ -138,7 +142,7 @@ function update(ctx, r, now, returning) {
     else if (m.id === returning) {
       if (m.away && m.cast) resume(m.cast, now - m.away);
       m.away = null;
-      m.seen = now;
+      m.seen = Math.max(m.seen, now);
     }
   }
   decide(r, now);
@@ -362,8 +366,25 @@ function view(ctx, r, m, now, tab) {
   };
 }
 
+function roomContent(room) {
+  const { time, idleCheckpoint, people, ...content } = room;
+  return JSON.stringify([content, people.map(({ seen, away, ...person }) => ({ ...person, away: away ?? null }))]);
+}
+
+export function fishingTransaction(storage, id, b, now, bank, presence) {
+  const staged = new Map();
+  const result = storage.transactionSync(() => fishing(storage.sql, id, b, now, bank, { presence, staged }));
+  // Publish presence after commit. Failed commands must never update the cache.
+  for (const [code, seats] of staged) {
+    presence.delete(code);
+    if (seats.size) presence.set(code, seats);
+  }
+  while (presence.size > 512) presence.delete(presence.keys().next().value);
+  return result;
+}
+
 // All reads, inventory changes, membership and ledger writes run in the hub transaction.
-export function fishing(sql, id, b, now, bank) {
+export function fishing(sql, id, b, now, bank, idle) {
   sql.exec(`CREATE TABLE IF NOT EXISTS fish_players(id TEXT PRIMARY KEY,data TEXT);
  CREATE TABLE IF NOT EXISTS fish_rooms(code TEXT PRIMARY KEY,data TEXT,public INTEGER,expires INTEGER);
  CREATE INDEX IF NOT EXISTS fish_expiry ON fish_rooms(expires);
@@ -371,7 +392,8 @@ export function fishing(sql, id, b, now, bank) {
   const one = (q, ...args) => sql.exec(q, ...args).toArray()[0];
   const players = new Map(),
     rooms = new Map(),
-    original = new Map();
+    original = new Map(),
+    storedRooms = new Map();
   const log = (ref, owner, kind, data) =>
     sql.exec('INSERT INTO fish_log VALUES(?,?,?,?,?)', ref, owner, kind, now, JSON.stringify(data));
   function user(uid) {
@@ -411,7 +433,28 @@ export function fishing(sql, id, b, now, bank) {
       if (!row) return;
       const room = JSON.parse(row.data);
       const seat = member(room, id);
-      update(ctx, room, now, seat && (seat.tab === b.tab || op === 'resume') ? id : null);
+      const returning = seat && (seat.tab === b.tab || op === 'resume') ? id : null;
+      const coldSeats = new Set();
+      if (idle) {
+        const known = new Set();
+        const cached = idle.presence.get(code);
+        const canRecover = room.idleCheckpoint && !room.people.some(m => m.cast);
+        storedRooms.set(code, {
+          content: roomContent(room), time: room.time, known,
+          seats: new Map(room.people.map(m => [m.key, m.seen])),
+        });
+        for (const m of room.people) {
+          const live = cached?.get(m.key);
+          if (live?.tab === m.tab && live.seen >= m.seen && !m.away) {
+            m.seen = live.seen;
+            known.add(m.key);
+          } else if (canRecover) {
+            coldSeats.add(m.key);
+          }
+          if (m.id === returning) known.add(m.key);
+        }
+      }
+      update(ctx, room, now, returning, coldSeats);
       rooms.set(code, room);
     }
     const r = rooms.get(code);
@@ -510,15 +553,32 @@ export function fishing(sql, id, b, now, bank) {
     if (original.get(uid) !== data) sql.exec('INSERT OR REPLACE INTO fish_players VALUES(?,?)', uid, data);
   }
   for (const room of rooms.values()) {
-    if (!room.people.length) sql.exec('DELETE FROM fish_rooms WHERE code=?', room.code);
-    else
-      sql.exec(
-        'INSERT OR REPLACE INTO fish_rooms VALUES(?,?,?,?)',
-        room.code,
-        JSON.stringify(room),
-        Number(room.public),
-        Math.max(...room.people.map((x) => x.seen)) + c.lease + c.seat,
-      );
+    const stored = storedRooms.get(room.code);
+    if (idle) {
+      const live = new Map();
+      for (const m of room.people)
+        if (!m.away && (stored?.known.has(m.key) || !stored?.seats.has(m.key)))
+          live.set(m.key, { seen: m.seen, tab: m.tab });
+      idle.staged.set(room.code, live);
+    }
+    if (!room.people.length) {
+      sql.exec('DELETE FROM fish_rooms WHERE code=?', room.code);
+      continue;
+    }
+    if (idle) {
+      const active = room.people.some(m => m.cast);
+      const heartbeat = stored && room.people.some(m => stored.seats.get(m.key) !== m.seen);
+      if (stored && stored.content === roomContent(room) &&
+          (!heartbeat || (!active && room.time - stored.time < idleCheckpointMs))) continue;
+      room.idleCheckpoint = !active;
+    }
+    sql.exec(
+      'INSERT INTO fish_rooms VALUES(?,?,?,?) ON CONFLICT(code) DO UPDATE SET data=excluded.data,public=excluded.public,expires=excluded.expires',
+      room.code,
+      JSON.stringify(room),
+      Number(room.public),
+      Math.max(...room.people.map((x) => x.seen)) + c.lease + c.seat,
+    );
   }
   const state = m && p.room === r.code ? view(ctx, r, m, now, b.tab) : null;
   const { room, ...profile } = p;

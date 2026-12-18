@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {localMerit} from '../scripts/local-merit.mjs';
 import {bankApi} from '../src/bank-api.js';
-import {HUB} from '../src/bank-store.js';
+import {HUB,tickBank} from '../src/bank-store.js';
 import {policy,customer,advance,lend,pay,overview,totals,DAY,transferQuote,status} from '../src/bank-engine.js';
 import {meritWallet} from '../xi-dach/merit-wallet.js';
 import {reconcile} from '../scripts/bank-reconcile.mjs';
@@ -85,6 +85,60 @@ function setup(t){
  }
  return {env,wallet};
 }
+test('bank reads and hourly accrual skip unchanged rows but persist due interest once',async t=>{
+ const {env,wallet}=setup(t),a=wallet();
+ let now=start;
+ t.mock.method(Date,'now',()=>now);
+ await a.call('overview');
+ const storage=env.MERIT.get(HUB).ctx.storage;
+ storage.getAlarm=async()=>now+3600000;
+ storage.setAlarm=async()=>{};
+ const sql=storage.sql,exec=sql.exec;
+ let writeCalls=0;
+ sql.exec=(query,...args)=>{
+  if(/^(INSERT|UPDATE|DELETE)\b/i.test(query))writeCalls++;
+  return exec(query,...args);
+ };
+ const changes=()=>storage.sql.exec('SELECT total_changes() AS n').toArray()[0].n;
+ const baseline=changes();
+ await a.call('overview');
+ await a.call('transactions');
+ await a.call('credit-score');
+ await tickBank(storage);
+ assert.equal(changes(),baseline);
+ assert.equal(writeCalls,0);
+ await a.call('loans',await a.quote('loans',1000));
+ now+=DAY;
+ const due=(await a.call('overview')).debt;
+ assert.equal(due,1100);
+ const accrued=changes();
+ await a.call('overview');
+ await tickBank(storage);
+ assert.equal(changes(),accrued);
+ const interest=storage.sql.exec("SELECT COUNT(*) AS n FROM bank_log WHERE kind='INTEREST'").toArray()[0].n;
+ assert.equal(interest,1);
+ now+=7*DAY;
+ await a.call('overview');
+ const overdue=changes();
+ now+=3600000;
+ await a.call('overview');
+ await tickBank(storage);
+ assert.equal(changes(),overdue);
+});
+
+test('the clean period restarts at full overdue repayment',()=>{
+ const a=customer('a',start),f=fund();
+ lend(a,f,1000,start,key());
+ const now=start+20*DAY;
+ advance(a,now);
+ pay(a,f,totals(a).debt,5000,now);
+ assert.equal(a.cleanFrom,now);
+ const score=a.score;
+ advance(a,now+30*DAY-1);
+ assert.equal(a.score,score);
+ advance(a,now+30*DAY);
+ assert.equal(a.score,score+f.policy.clean);
+});
 test('migration is idempotent; preserves balance and blocks legacy writes',async t=>{
  const {env,wallet}=setup(t),a=wallet(),p=env.MERIT.get(a.id);
  p.ctx.storage.sql.exec('UPDATE merit_debt SET debt=100; UPDATE merit_balance SET balance=55');
