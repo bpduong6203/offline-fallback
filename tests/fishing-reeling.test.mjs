@@ -4,7 +4,7 @@ import { fish, rods, requiredLevel } from '../mebi-fishing/catalog.js';
 import { advance, hook, resume, snapshot } from '../mebi-fishing/engine.js';
 import { predictEdge, sampleReel, syncReel, correctionMs } from '../mebi-fishing/reel-client.js';
 import { acceleration, contains, lift, initialReel, startReel, reelStep, inputEdge } from '../mebi-fishing/reeling.js';
-import { reelBandHeight, reelConfig, reelDifficulty } from '../mebi-fishing/reel-config.js';
+import { calmerFish, reelBandHeight, reelConfig, reelDifficulty } from '../mebi-fishing/reel-config.js';
 
 function hooked(version = 3) {
   const a = {
@@ -322,13 +322,25 @@ test('version 4 all catalog fish with fixed seeds and level-one hitbox', () => {
   }
 });
 
-test('version 5 can land every species using its minimum unlocked rod across fixed seeds', () => {
+test('version 6 fish hold their first target longer and swim more slowly in every rank', () => {
+  for (let rank = 0; rank < 5; rank++) {
+    const before = initialReel('F07', rank, 0.168, 123, 60, 5);
+    const after = initialReel('F07', rank, 0.168, 123, 60, 6);
+    reelStep(before);
+    reelStep(after);
+    assert.equal(after.goal, before.goal);
+    assert.equal(after.remaining + 1, Math.round((before.remaining + 1) * calmerFish.segmentMultiplier));
+    assert(Math.abs(after.vf / before.vf - calmerFish.speedMultiplier) < 1e-12);
+  }
+});
+
+test('the current rules can land every species using its minimum unlocked rod across fixed seeds', () => {
   const wins = Array.from({ length: 5 }, () => [0, 0]);
   for (const f of fish) {
     const height = reelBandHeight(rods[requiredLevel[f.rank] - 1].height);
     let caught = false;
     for (let seed = 1; seed <= 6; seed++) {
-      const start = startReel(f.id, f.rank, height, seed * 48271 + f.i, 60, 5);
+      const start = startReel(f.id, f.rank, height, seed * 48271 + f.i, reelConfig.fps, reelConfig.version);
       for (const mode of ['idle', 'held', 'control']) {
         const s = { ...start, held: mode === 'held', edges: [] };
         let outcome;
@@ -350,5 +362,5 @@ test('version 5 can land every species using its minimum unlocked rod across fix
     }
     assert(caught, f.id);
   }
-  console.log('V5 controlled wins by rank', wins);
+  console.log('Controlled wins by rank', wins);
 });

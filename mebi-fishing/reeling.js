@@ -1,4 +1,4 @@
-import { reelConfig, reelDifficulty } from './reel-config.js';
+import { calmerFish, reelConfig, reelDifficulty } from './reel-config.js';
 
 // Versions 2 and 3 retain their original integration for casts already in flight.
 export const physics = {
@@ -87,7 +87,9 @@ function target(s) {
   const random = () => (s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const range = (a, b) => a + random() * (b - a);
   const [, min, max] = motion[s.rank];
-  s.remaining = Math.floor(range(min, max + 1)) * (s.fps / 60);
+  const duration = Math.floor(range(min, max + 1));
+  const segment = s.version >= 6 ? Math.round(duration * calmerFish.segmentMultiplier) : duration;
+  s.remaining = segment * (s.fps / 60);
   const third = ++s.move % 3 === 0;
   const open = s.f <= 0.5 ? 1 : -1;
   const walk = (max) => s.f + (random() < 0.5 ? -1 : 1) * range(0.12, max);
@@ -117,7 +119,8 @@ function target(s) {
 // Only the server can select the next segment.
 export function swim(s) {
   const [speed] = motion[s.rank];
-  const max = speed * (s.version >= 5 ? reelDifficulty[s.rank].speed : reelConfig.fishSpeedMultiplier);
+  const difficulty = s.version >= 5 ? reelDifficulty[s.rank].speed : reelConfig.fishSpeedMultiplier;
+  const max = speed * difficulty * (s.version >= 6 ? calmerFish.speedMultiplier : 1);
   const desired = s.warning || s.goal == null ? 0 : clamp((s.goal - s.f) * reelConfig.fishApproach, -max, max);
   if (s.warning) s.warning--;
   else if (s.remaining > 0) s.remaining--;
