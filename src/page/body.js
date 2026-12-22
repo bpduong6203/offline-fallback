@@ -1,3 +1,4 @@
+import {xiDachLogo} from '../../xi-dach/logo.js';
 // Lưu ý: nội dung nằm trong template literal nên KHÔNG dùng backtick, dấu đô-la + ngoặc nhọn
 // hay dấu gạch chéo ngược trong phần chuỗi này.
 export const body = (hostname) => `  </style>
@@ -44,7 +45,7 @@ export const body = (hostname) => `  </style>
       <a class="tab tab-link" href="/ty-phu"><span class="game-icon">▦</span><span><b>Tỷ Phú Mebi</b><small>Cờ tỷ phú online 2–4 người</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/tien-len"><span class="game-icon">🃏</span><span><b>Tiến Lên</b><small>Chơi bài cùng bạn bè</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/uno"><span class="game-icon">🌈</span><span><b>UNO</b><small>Đấu bài sắc màu 2-4 người</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
-      <a class="tab tab-link" href="/xi-dach"><span class="game-icon">🥚</span><span><b>Xì Dách</b><small>1–8 người · Nhà cái bot · Trứng ảo</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
+      <a class="tab tab-link" href="/xi-dach"><span class="game-icon">${xiDachLogo}</span><span><b>Xì Dách</b><small>1–8 người · Nhà cái bot · Công đức</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/stickman-fight"><span class="game-icon">🥊</span><span><b>Stickman Showdown</b><small>Đối kháng người que</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/__game/bomb-arena"><span class="game-icon">✹</span><span><b>Bomb Arena</b><small>Đặt bom tranh đấu</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/mebi-battleship" data-keywords="bắn thuyền"><span class="game-icon"><svg width="1.35em" viewBox="0 0 48 48" aria-hidden="true"><path fill="#2878bc" d="M3 25h42L34 39H11z"/><path fill="#f67c44" d="M12 24V12h21v12M20 11V4h7v7"/><path stroke="white" stroke-width="4" d="M16 18h13M7 30h33"/><path stroke="#14b8b0" stroke-width="4" fill="none" d="M2 40q6 6 12 0t12 0t12 0t9 0"/></svg></span><span><b>MebiBattleShip</b><small>Bắn tàu · Đấu máy hoặc 1v1</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>

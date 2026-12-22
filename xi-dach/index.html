@@ -5,6 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#08241e">
+    <link rel="icon" href="data:image/svg+xml,LOGO_URI">
     <title>Xì Dách · Bàn Công đức</title>
     <style>
         /* STYLE */
@@ -12,15 +13,15 @@
 </head>
 
 <body>
-    <header class="topbar"><a class="brand" href="/xi-dach"><span class="brand-mark">♠</span><span>XÌ DÁCH<small>BÀN CÔNG ĐỨC · VIỆT NAM</small></span></a>
+    <header class="topbar"><a class="brand" href="/xi-dach"><span class="brand-mark"><!-- LOGO --></span><span>XÌ DÁCH<small>BÀN CÔNG ĐỨC · VIỆT NAM</small></span></a>
         <div class="header-actions"><span id="meritBalance" class="merit-balance" role="status">Công đức: Đang tải…</span><span id="connection" role="status">Chưa kết nối</span><button id="sound" class="subtle" aria-pressed="false">Âm thanh: Tắt</button><button id="motion" class="subtle" aria-pressed="false">Giảm chuyển động: Tắt</button><button id="rulesButton"
                 class="subtle">Luật chơi</button><a href="/" class="subtle">Trang chủ ↗</a></div>
     </header>
     <main>
         <section id="entry" class="entry">
-            <div class="intro"><span class="eyebrow">MỘT BÀN BÀI. TÁM NGƯỜI BẠN.</span>
-                <h1>Gặp nhau<br>ở <em>bàn công đức.</em></h1>
-                <p>Xì dách Việt Nam, cùng bạn bè.<br>Nhà cái là bot. Niềm vui là thật.</p>
+            <div class="intro"><span class="eyebrow">XÌ DÁCH VIỆT NAM · 1–8 NGƯỜI</span>
+                <h1>Gặp nhau <br>ở <em>bàn công đức.</em></h1>
+                <p>Chọn tên và ảnh đại diện để tự động ghép bàn.</p>
                 <div class="intro-cards" aria-hidden="true"><span class="hero-card">A<br>♠</span><span class="hero-card red">K<br>♥</span></div>
                 <p class="fine">Chỉ dùng công đức ảo. Không nạp, rút hoặc đổi thưởng.</p>
             </div>
@@ -36,7 +37,7 @@
         </section>
         <section id="game" hidden>
             <div class="room-toolbar">
-                <div><span class="eyebrow">TỰ ĐỘNG XẾP BÀN</span>
+                <div><span class="eyebrow">XÌ DÁCH</span>
                     <h2>Phòng <span id="roomLabel"></span> </h2>
                 </div>
                 <div><b id="playerCount"></b>
@@ -46,24 +47,41 @@
             <div class="game-layout">
                 <div class="table-area">
                     <div class="felt">
-                        <div class="felt-line"></div>
                         <div id="dealer" class="dealer"></div>
-                        <div id="opponents" class="opponents"></div>
-                        <div class="table-center"><span class="table-monogram" aria-hidden="true">♠</span><span class="eyebrow">XÌ DÁCH · BÀN CÔNG ĐỨC</span>
+
+                        <div class="table-center">
                             <h3 id="phaseLabel"></h3>
                             <p id="phaseHelp"></p>
                             <div id="countdown" class="clock" aria-live="off"></div>
-                            <div id="hostControls"></div>
                         </div>
+                        <div id="opponents" class="opponents"></div>
                     </div>
                 </div>
                 <aside class="sidebar">
                     <div class="action-dock">
-                        <div class="dock-status"><b id="dockPhase"></b><span id="dockClock"></span></div>
+                        <div class="dock-status"><b id="dockPhase" aria-live="polite"></b><span id="dockClock"></span></div>
                         <section id="self" class="self"></section>
-                        <section id="controls" class="controls"></section>
-                        <section class="loan-panel"><a href="/mebi-bank" target="_blank" rel="noopener">🏦 Mebi Bank · Xem ví và trả nợ ↗</a><p class="fine">Có thể dùng Công Đức vay để đặt cược.</p></section>
+                        <section id="controls" class="controls">
+                            <div class="wallet">
+                                <div>Có thể cược<b id="available"></b></div>
+                                <div>Đang cược<b id="wager"></b></div>
+                            </div>
+                            <form id="betForm" hidden>
+                                <div class="quick"></div>
+                                <label for="betAmount">Công đức · 10 đến 10.000 · bước 10</label>
+                                <div class="bet-layout">
+                                    <input id="betAmount" type="number" inputmode="numeric" required>
+                                    <button id="confirmBet" class="primary"></button>
+                                    <button id="cancelBet" type="button" data-action="cancel" class="subtle">Hủy</button>
+                                </div>
+                            </form>
+                            <div id="turnControls"></div>
+                        </section>
+                        <section class="loan-panel"><a href="/mebi-bank" target="_blank" rel="noopener">Mebi Bank · Ví và nợ ↗</a></section>
                     </div>
+                </aside>
+            </div>
+            <div class="details-grid">
                     <section class="info-panel"><span class="eyebrow">QUỸ NHÀ CÁI</span>
                         <h3 id="fund"></h3>
                         <p id="reserved" class="muted"></p>
@@ -79,7 +97,6 @@
                         <summary>Lịch sử gần nhất</summary>
                         <div id="history" class="history"></div>
                     </details>
-                </aside>
             </div>
             <p class="footer-note">Chơi vui cùng bạn bè · Công đức là tiền tệ ảo, không có giá trị quy đổi.</p>
         </section>

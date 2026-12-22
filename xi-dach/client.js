@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id), avatars=['🐯','🐼','🦊','🐸','�
 const esc=text=>String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const actionId=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(n=>n.toString(16).padStart(2,'0')).join('');
 const storage={get(key){try{return localStorage.getItem(key);}catch{return null;}},set(key,value){try{localStorage.setItem(key,value);}catch{}}};
-let avatar=Number(storage.get('xidach.avatar')||0),ws,state,selfId,room='',amount=RULES.minBet,reconnectTimer,toastTimer,retry=0,connected=false,offset=0,sound=storage.get('xidach.sound')==='on',audio,lastPhase='';
+let avatar=Number(storage.get('xidach.avatar')||0),ws,state,selfId,room='',reconnectTimer,toastTimer,retry=0,connected=false,offset=0,sound=storage.get('xidach.sound')==='on',audio,lastPhase='';
 let reduce=storage.get('xidach.reduce')==='on'||matchMedia('(prefers-reduced-motion: reduce)').matches;
 const seenCards=new Map();let shownRound=-1,shownResult='';
 let meritLoaded=false,meritRefreshing=false,meritRefreshAgain=false,lastWalletState='';
@@ -95,29 +95,78 @@ function hand(h){return h?`<div class="hand-label ${h.kind>=2?'special':''}">${h
 function resultText(r){return r.result===1?`Thắng +${formatMerit(r.delta)}`:r.result===-1?`Thua −${formatMerit(-r.delta)}`:'Hòa · Hoàn cược';}
 function results(rows,dealer){return rows.length?rows.map(r=>`<div class="result-row"><span class="result-name">${esc(r.name)}</span><small>${r.hand.name} · ${r.hand.total} điểm bài<br>Nhà cái: ${dealer?.name||''} · ${dealer?.total??''} điểm bài<br>Cược ${formatMerit(r.bet)}</small><span class="delta ${r.result===1?'win':r.result===-1?'loss':'tie'}">${resultText(r)}</span></div>`).join(''):'<p class="fine">Kết quả sẽ xuất hiện sau khi so bài.</p>';}
 const phases={READY_END:'Tất cả đã xong · So bài sau',LOBBY:'Chờ mở bàn',BETTING:'Mời bạn đặt cược',DEALING:'Đang chia bài',PLAYER_TURNS:'Lượt người chơi',DEALER_TURN:'Nhà cái đang rút bài',SHOWDOWN:'Cùng so bài',SETTLEMENT:'Đang quyết toán',ROUND_END:'Ván đã kết thúc'};
+const betInput=$('betAmount');
+Object.assign(betInput,{min:RULES.minBet,max:RULES.maxBet,step:RULES.betUnit,value:RULES.minBet});
+const quick=document.querySelector('.quick');
+for(const n of [10,20,50,100,500]){
+  const button=document.createElement('button');
+  button.type='button';
+  button.dataset.bet=n;
+  button.textContent=n;
+  button.onclick=()=>{betInput.value=n;updateBet();};
+  quick.append(button);
+}
+function available(){
+  return meritLoaded?(window.MebiMerit.getWagerable?.()??window.MebiMerit.get()):0;
+}
+function updateBet(){
+  const me=state?.players.find(p=>p.id===selfId);
+  if(!me)return;
+  const amount=betInput.valueAsNumber,limit=available()+me.bet;
+  for(const b of quick.children){
+    const n=Number(b.dataset.bet);
+    b.disabled=!connected||n>limit;
+    b.classList.toggle('selected',amount===n);
+    b.setAttribute('aria-pressed',String(amount===n));
+  }
+  const same=me.bet>0&&amount===me.bet;
+  const label=same?'Đã cược':me.bet?'Đổi cược':'Đặt cược';
+  $('confirmBet').textContent=label+(betInput.validity.valid?' '+amount.toLocaleString('vi-VN'):'');
+  $('confirmBet').disabled=!connected||!meritLoaded||same;
+  $('cancelBet').disabled=!connected||!me.bet;
+}
+betInput.oninput=updateBet;
+$('betForm').onsubmit=e=>{
+  e.preventDefault();
+  const me=state?.players.find(p=>p.id===selfId);
+  if(!me||state.phase!=='BETTING'||$('confirmBet').disabled)return;
+  const amount=betInput.valueAsNumber;
+  if(amount>available()+me.bet){toast('Không đủ công đức');return;}
+  act('bet',{amount});
+};
+const dock=document.querySelector('.action-dock');
+new ResizeObserver(()=>{
+  $('game').style.setProperty('--dock-height',dock.offsetHeight+'px');
+}).observe(dock);
+let lastTurnControls='';
 function render(){
-  const s=state,me=s.players.find(p=>p.id===selfId);if(!me)return;const availableMerit=meritLoaded?(window.MebiMerit.getWagerable?.()??window.MebiMerit.get()):0;const host=s.hostId===selfId,myTurn=s.turnId===selfId&&s.phase==='PLAYER_TURNS';
+  const s=state,me=s.players.find(p=>p.id===selfId);if(!me)return;const host=s.hostId===selfId,myTurn=s.turnId===selfId&&s.phase==='PLAYER_TURNS';
   if(shownRound!==s.roundId){seenCards.clear();shownRound=s.roundId;}
-  $('roomLabel').textContent=room;$('playerCount').textContent=`Người chơi: ${s.players.length}/8`;$('roundLabel').textContent=`Ván ${s.roundId||'—'} · ${host?'Bạn là chủ phòng':esc(s.players.find(p=>p.id===s.hostId)?.name||'')+' là chủ phòng'}`;
+  $('roomLabel').textContent=room;$('playerCount').textContent=`Người chơi: ${s.players.length}/8`;$('roundLabel').textContent=`Ván ${s.roundId||'—'} · ${host?'Bạn là chủ phòng':(s.players.find(p=>p.id===s.hostId)?.name||'')+' là chủ phòng'}`;
   $('fund').textContent=formatMerit(s.fund);$('reserved').textContent=`Đang giữ: ${formatMerit(s.reserved)} từ quỹ bot`;
-  $('phaseLabel').textContent=myTurn?'Đến lượt bạn':phases[s.phase];$('phaseHelp').textContent=s.phase==='PLAYER_TURNS'&&!myTurn?`Đang chờ ${s.players.find(p=>p.id===s.turnId)?.name||'người chơi'}`:s.phase==='BETTING'?'Chọn cược để tham gia. Chưa cược sẽ ngồi ngoài.':s.phase==='LOBBY'?'Chủ phòng mở đặt cược khi mọi người sẵn sàng.':s.phase==='ROUND_END'?'Ván tiếp theo sẽ mở sau ít giây.':myTurn?'Rút thêm hay dằn? Bạn quyết định.':s.phase==='DEALER_TURN'?'Bot rút dưới 17 · Dằn từ 17.':'';
+  $('phaseLabel').textContent=myTurn?'Đến lượt bạn':s.phase==='BETTING'&&me.bet?'Đã đặt cược':phases[s.phase];$('phaseHelp').textContent=s.phase==='PLAYER_TURNS'&&!myTurn?`Đang chờ ${s.players.find(p=>p.id===s.turnId)?.name||'người chơi'}`:s.phase==='BETTING'?(me.bet?'Bạn có thể đổi hoặc hủy trước khi chia bài.':'Chọn mức cược rồi nhấn Đặt cược để tham gia.'):s.phase==='LOBBY'?'Chủ phòng mở đặt cược khi mọi người sẵn sàng.':s.phase==='ROUND_END'?'Ván tiếp theo sẽ mở sau ít giây.':myTurn?(me.hand.total<16?'Dưới 16 điểm, bạn cần rút thêm.':'Rút thêm hoặc dằn để giữ điểm.'):s.phase==='DEALER_TURN'?'Bot rút dưới 17 · Dằn từ 17.':'';
   $('dealer').innerHTML=`<span class="bot-icon" aria-hidden="true">🤖</span><div class="name">Nhà cái · Bot</div>${cards(s.dealer)}${hand(s.dealer.hand)}`;
   const index=s.players.findIndex(p=>p.id===selfId),rotated=[...s.players.slice(index+1),...s.players.slice(0,index)];
-  $('opponents').innerHTML=Array.from({length:7},(_,i)=>{const p=rotated[i];return p?`<div class="seat ${p.id===s.turnId?'active':''}"><div class="avatar">${avatars[p.avatar]}</div><div class="name" title="${esc(p.name)}">${esc(p.name)}${p.id===s.hostId?' ♛':''}</div><div class="muted">${p.online?'Đang ở bàn':'Mất kết nối'} · ${p.count} lá</div>${p.count?cards(p):''}${hand(p.hand)}<div class="money">${p.bet?'Cược '+formatMerit(p.bet):p.participating?'Đã quyết toán':'Chờ ván tiếp'}</div></div>`:`<div class="seat empty"><span>＋ Ghế trống</span></div>`;}).join('');
+  $('opponents').innerHTML=rotated.map(p=>`<div class="seat ${p.id===s.turnId?'active':''}"><div class="avatar">${avatars[p.avatar]}</div><div class="name" title="${esc(p.name)}">${esc(p.name)}${p.id===s.hostId?' ♛':''}</div><div class="muted">${p.online?'Đang ở bàn':'Mất kết nối'} · ${p.count} lá</div>${p.count?cards(p):''}${hand(p.hand)}<div class="money">${p.bet?'Cược '+formatMerit(p.bet):s.phase==='BETTING'?'Chưa cược':p.participating?'Đã quyết toán':'Chờ ván tiếp'}</div></div>`).join('');
   $('self').classList.toggle('active',myTurn);$('self').innerHTML=`<div class="name">${avatars[me.avatar]} ${esc(me.name)} · Bạn${host?' ♛':''}</div>${cards(me)}${hand(me.hand)}${me.hand?.totals.length>1?`<div class="fine">Các tổng A: ${me.hand.totals.join(' / ')}</div>`:''}${!me.participating&&!['LOBBY','BETTING'].includes(s.phase)?'<div class="fine">Bạn sẽ tham gia từ ván tiếp theo.</div>':''}`;
-  $('hostControls').innerHTML='';
-  let content=`<div class="wallet"><div><span>Có thể cược</span><b>✨ ${formatMerit(availableMerit)}</b></div><div><span>Đang cược</span><b>${formatMerit(me.bet)}</b></div></div>`;
-  if(s.phase==='BETTING')content+=`<div class="quick">${[10,20,50,100].map(n=>`<button data-bet="${n}" class="${amount===n?'selected':''}" ${!connected||n>availableMerit+me.bet?'disabled':''}>${formatMerit(n)}</button>`).join('')}</div><label for="betAmount">Mức cược · bước 10 công đức</label><div class="bet-layout"><input id="betAmount" type="number" inputmode="numeric" min="${RULES.minBet}" max="${RULES.maxBet}" step="${RULES.betUnit}" value="${amount}"><button id="confirmBet" class="primary" ${!connected||!meritLoaded?'disabled':''}>Đặt cược ${formatMerit(amount)}</button><button data-action="cancel" class="subtle" ${!connected||!me.bet?'disabled':''}>Hủy cược</button></div>`;
+  $('available').textContent=available().toLocaleString('vi-VN');
+  $('wager').textContent=me.bet.toLocaleString('vi-VN');
+  $('betForm').hidden=s.phase!=='BETTING';
+  const result=s.results.find(r=>r.id===selfId);
+  let content='';
+  if(s.phase==='BETTING')updateBet();
+  else if(result)content=`<strong class="delta ${result.result===1?'win':result.result===-1?'loss':'tie'}">${resultText(result)}</strong>`;
   else if(myTurn)content+=`<div class="play-actions"><button data-action="hit" class="primary" ${!connected||!meritLoaded?'disabled':''}>Rút bài</button><button data-action="stand" class="secondary" ${!connected||me.hand.total<16?'disabled':''}>Dằn</button></div>${me.hand.total<16?'<p class="fine">Cần ít nhất 16 điểm bài mới được dằn.</p>':''}`;
-  else content+=`<div class="muted">${s.phase==='LOBBY'?'Chờ chủ phòng mở đặt cược.':s.phase==='ROUND_END'?'Kiểm tra kết quả và chuẩn bị ván tiếp theo.':s.phase==='PLAYER_TURNS'?'Chờ đến lượt của bạn.':'Mọi thao tác được xử lý trên server.'}</div>`;
-  $('controls').innerHTML=content;$('dockPhase').textContent=$('phaseLabel').textContent;
-$('results').innerHTML=results(s.results,s.dealer.hand);$('history').innerHTML=s.history.length?s.history.map(h=>`<details><summary>Ván ${h.roundId} · ${h.results.length} người chơi</summary>${results(h.results,h.dealer)}</details>`).join(''):'<p>Những ván đầu tiên đang chờ bạn.</p>';
+  else if(s.phase==='PLAYER_TURNS')content=`<div class="muted">${esc($('phaseHelp').textContent)}</div>`;
+  if(lastTurnControls!==content){
+    $('turnControls').innerHTML=content;
+    lastTurnControls=content;
+  }
+  $('dockPhase').textContent=$('phaseLabel').textContent;
+  $('results').innerHTML=results(s.results,s.dealer.hand);$('history').innerHTML=s.history.length?s.history.map(h=>`<details><summary>Ván ${h.roundId} · ${h.results.length} người chơi</summary>${results(h.results,h.dealer)}</details>`).join(''):'<p>Những ván đầu tiên đang chờ bạn.</p>';
   for(const b of document.querySelectorAll('[data-action]')){if(!connected)b.disabled=true;b.onclick=()=>act(b.dataset.action);}
-  for(const b of document.querySelectorAll('[data-bet]'))b.onclick=()=>{amount=Number(b.dataset.bet);render();};
-  if($('betAmount'))$('betAmount').oninput=e=>{amount=Number(e.target.value);$('confirmBet').textContent=`Đặt cược ${Number.isSafeInteger(amount)&&amount>0?formatMerit(amount):'— công đức'}`;};
-  if($('confirmBet'))$('confirmBet').onclick=()=>{if(!$('betAmount').reportValidity())return;if(!meritLoaded||amount>availableMerit+me.bet){toast('Không đủ công đức');return;}act('bet',{amount});};
-  if($('transfer'))$('transfer').onclick=()=>act('host',{targetId:$('hostTarget').value});countdown();animateCards();
+  countdown();animateCards();
 
 }
-function countdown(){if(!state)return;const sec=Math.max(0,Math.ceil((state.deadline-Date.now()-offset)/1000));$('countdown').textContent=state.deadline?`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`:'';$('dockClock').textContent=$('countdown').textContent;}
+function countdown(){if(!state)return;const sec=Math.max(0,Math.ceil((state.deadline-Date.now()-offset)/1000));$('countdown').textContent=state.deadline?`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`:'';$('dockClock').textContent=$('countdown').textContent;$('dockClock').classList.toggle('urgent',!!state.deadline&&sec<=10);}
 setInterval(countdown,250);
