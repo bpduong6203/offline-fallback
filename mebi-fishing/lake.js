@@ -1,4 +1,5 @@
 import { dimensions, paintScene } from './art.js';
+import { getAtlas } from './pond-art.js';
 
 export function createLake() {
   let worker, transferred, busy = false;
@@ -46,6 +47,15 @@ export function createLake() {
           worker.onmessage = () => { busy = false; };
           worker.onerror = fallback;
           worker.onmessageerror = fallback;
+          const destination = worker;
+          if (getAtlas() && typeof createImageBitmap === 'function') {
+            createImageBitmap(getAtlas()).then((atlas) => {
+              if (destination === worker) destination.postMessage({ atlas }, [atlas]);
+              else atlas.close();
+            }).catch(() => {
+              // Keep the animated vector fish when bitmap transfer is unavailable.
+            });
+          }
         }
         let surface;
         if (transferred !== canvas) {

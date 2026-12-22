@@ -8,7 +8,7 @@ export async function buildFishing() {
     write: false,
     format: 'iife',
     target: 'es2022',
-    loader: { '.png': 'dataurl' },
+    loader: { '.png': 'dataurl', '.webp': 'dataurl' },
   };
   const worker = await build({
     ...options,

@@ -1,6 +1,38 @@
 import { fish, shines } from './catalog.js';
 import { fishModels } from './fish-models.js';
 
+// Ten columns in catalog ID order. The same sheet serves the DOM and OffscreenCanvas.
+let atlas;
+export const getAtlas = () => atlas;
+export function setAtlas(image) {
+  atlas = image;
+}
+
+export function portrait(ctx, id, shine, width, time = 0) {
+  const index = Number(id.slice(1)) - 1;
+  const height = width * 0.75;
+  if (shine) {
+    const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, width * 0.48);
+    halo.addColorStop(0, shines[shine].color);
+    halo.addColorStop(1, shines[shine].color + '00');
+    ellipse(ctx, 0, 0, width / 2, height / 2, halo);
+  }
+  ctx.drawImage(atlas, (index % 10) * 200, Math.floor(index / 10) * 150, 200, 150,
+    -width / 2, -height / 2, width, height);
+  if (shine) {
+    for (let i = 0; i < 5; i++) {
+      ctx.save();
+      ctx.translate((i - 2) * width * 0.19, (i % 2 ? -1 : 1) * height * 0.28);
+      const pulse = width / 100 * (1 + 0.28 * Math.sin(time * 4 + i));
+      ctx.scale(pulse, pulse);
+      const color = shine === 5 ? 'hsl(' + i * 70 + ' 90% 60%)' : shines[shine].color;
+      fillShape(ctx, 'M0 -8 Q1 -1 6 0 Q1 1 0 8 Q-1 1 -6 0 Q-1 -1 0 -8', color);
+      fillShape(ctx, 'M0 -5 L1 -1 4 0 1 1 0 5 -1 1 -4 0 -1 -1Z', '#fff');
+      ctx.restore();
+    }
+  }
+}
+
 const localFish = Array.from({ length: 6 }, (_, zone) =>
   fish.filter((species) => species.zone === zone && species.rank < 3).map((species) => species.id),
 );
@@ -230,6 +262,23 @@ const headShapes = {
 };
 
 export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0, top = true, submerged = false) {
+  if (atlas && !submerged) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (top) {
+      // Keep the dorsal fin upright while the fish turns.
+      const heading = Math.cos(angle);
+      const bank = Math.sin(angle) * Math.min(1, Math.abs(heading) * 3);
+      ctx.rotate(bank * Math.sign(heading) * 0.34);
+      ctx.scale(-Math.sign(heading) * (0.52 + 0.48 * Math.abs(heading)), 1);
+    } else {
+      ctx.rotate(angle);
+      ctx.scale(-1, 1);
+    }
+    portrait(ctx, id, shine, size * (top ? 84 : 94), time);
+    ctx.restore();
+    return;
+  }
   const model = submerged ? underwaterModels[id] : fishModels[id];
   const accent = shine === 6 ? '#9865d8' : shine ? shines[shine].color : model.accent;
   const speed = model.tail === 'ribbon' || model.tail === 'whip' ? 5.5 : 7;

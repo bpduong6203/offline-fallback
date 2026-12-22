@@ -1,6 +1,6 @@
 import { fish, skins, species, signals } from './catalog.js';
 import { fishModels } from './fish-models.js';
-import { pondFish, pondFishId, swimPond } from './pond-art.js';
+import { getAtlas, portrait, pondFish, pondFishId, swimPond } from './pond-art.js';
 const pi = Math.PI,
   sin = Math.sin,
   cos = Math.cos;
@@ -55,9 +55,15 @@ export function icon(id, shine = 0) {
   const key = id + ':' + shine;
   if (!icons.has(key)) {
     const c = document.createElement('canvas');
-    c.width = 380;
-    c.height = 220;
+    c.width = getAtlas() ? 200 : 380;
+    c.height = getAtlas() ? 150 : 220;
     ctx = c.getContext('2d');
+    if (getAtlas()) {
+      ctx.translate(100, 75);
+      portrait(ctx, id, shine, 200);
+      icons.set(key, c.toDataURL());
+      return icons.get(key);
+    }
     const model = fishModels[id];
     const back = { whip: 70, coil: 58, fan: 63, ribbon: 61, crescent: 55 }[model.tail] ?? 51;
     const front = model.feature === 'bill' ? 46 : 42;
@@ -508,7 +514,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       const index = species[m.result.id].i;
       const lift = settings.reduced ? 0 : sin(f * pi);
       if (pond) {
-        pondFish(ctx, x, 286 - lift * 55, -0.4 - lift * 0.5, Math.min(1.95, size / 114),
+        pondFish(ctx, x, 286 - lift * 55, -0.4 - lift * 0.5, Math.min(2.2, size / 98),
           m.result.id, t * 2, lift * 1.5, m.result.shine, false);
       } else {
         creature(index, x, 286 - lift * 55, Math.min(0.78, size / 162), -0.4, m.result.shine, t);

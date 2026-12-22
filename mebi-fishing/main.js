@@ -21,7 +21,8 @@ import {
   fails,
 } from './catalog.js';
 import { paint, icon, pointAt, releaseCanvases } from './art.js';
-import { paintAquarium } from './pond-art.js';
+import { paintAquarium, setAtlas } from './pond-art.js';
+import portraits from './fish-portraits.webp';
 import { createLake } from './lake.js';
 import { column, drawColumn } from './column.js';
 import { syncReel, predictEdge, pendingInputs, invalidateReel } from './reel-client.js';
@@ -1041,6 +1042,14 @@ listen(window, 'pageshow', (event) => {
   if (stage === 'room') safe(() => send('poll'));
 });
 if (!labMode) safe(async () => {
+  const image = new Image();
+  image.src = portraits;
+  try {
+    await image.decode();
+    setAtlas(image);
+  } catch {
+    // The procedural models also work on browsers without WebP decoding.
+  }
   await home();
   if ($('#code').value && !r) await handle('preview');
 });
