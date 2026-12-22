@@ -260,17 +260,6 @@ hr {
   border-top: 1px solid #ddebe7;
   margin: 15px 0;
 }
-.room {
-  padding: 13px;
-}
-.room .bar {
-  gap: 6px;
-}
-.room .bar > .row {
-  flex: 1;
-  max-width: 390px;
-}
-.room .bar > .row button,
 #guide button {
   white-space: nowrap;
 }
@@ -293,15 +282,12 @@ hr {
 .scene canvas {
   display: block;
   width: 100%;
-  height: clamp(320px, 53svh, 610px);
+  height: 100%;
   touch-action: manipulation;
   cursor: crosshair;
 }
 .overlay {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -395,9 +381,6 @@ hr {
   justify-content: center;
   gap: 14px;
   flex-wrap: wrap;
-}
-.room {
-  position: relative;
 }
 .room:has(#meters:not([hidden])) .overlay {
   visibility: hidden;
@@ -658,9 +641,6 @@ aside:not(:empty) {
     height: 36px;
     font-size: 20px;
   }
-  .room {
-    padding: 9px;
-  }
   #controls {
     gap: 8px;
   }
@@ -728,16 +708,6 @@ aside:not(:empty) {
   }
   h2 {
     font-size: 18px;
-  }
-  .room .bar button {
-    padding: 7px 9px;
-    font-size: 13px;
-  }
-  .room .bar > .row {
-    flex: 1 0 100%;
-  }
-  .scene canvas {
-    height: clamp(290px, 43svh, 415px);
   }
   .overlay span,
   #feedback:not(:empty) {
@@ -994,4 +964,348 @@ aside:not(:empty) {
   .room.reeling #status {
     font-size: 12px;
   }
+}
+
+/* Keep the lake and the primary action anchored throughout a cast. */
+body:has(.lake-room) {
+  overflow: hidden;
+  padding: 0;
+}
+body:has(.lake-room) > header { display: none; }
+.lake-room {
+  --left: max(16px, env(safe-area-inset-left));
+  --right: max(16px, env(safe-area-inset-right));
+  --top: max(14px, env(safe-area-inset-top));
+  --bottom: max(14px, env(safe-area-inset-bottom));
+  --dock: calc(var(--bottom) + 64px);
+  --glass: #052c3bea;
+  position: fixed;
+  inset: 0;
+  display: block;
+  background: #062635;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+}
+.lake-room .scene {
+  position: absolute;
+  inset: 0 0 var(--dock);
+  margin: 0;
+  border-radius: 0;
+}
+.lake-room::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--dock);
+  background: linear-gradient(#123f4b, #062635);
+  border-top: 1px solid #a7eee75c;
+}
+.lake-room button:not(#action),
+.lake-room summary,
+#lake-wallet {
+  border: 1px solid #d9ffff57;
+  background: var(--glass);
+  border-radius: 16px;
+  box-shadow: 0 3px 9px #01233436;
+  color: #f4ffff;
+  min-height: 44px;
+  padding: 7px 13px;
+  font-size: 14px;
+}
+.lake-room button:not(#action):enabled:hover,
+.lake-room summary:hover {
+  background: #155963;
+  border-color: #8debd9;
+}
+.lake-top,
+.lake-tools,
+.lake-room #controls {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.lake-top {
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
+  z-index: 3;
+  pointer-events: none;
+}
+.lake-top > * { pointer-events: auto; }
+.lake-top #roomTitle {
+  text-align: left;
+  min-width: 0;
+  max-width: min(36vw, 300px);
+  padding-right: 29px;
+  position: relative;
+}
+#roomTitle::after {
+  content: '⌄';
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-60%);
+}
+#roomTitle b, #roomTitle small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#roomTitle small { color: #bcdfdf; font-size: 12px; }
+.crew { position: relative; }
+.crew summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+}
+.crew summary::-webkit-details-marker { display: none; }
+.crew summary::before { content: '⚓'; margin-right: 5px; }
+.crew #players {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(270px, 76vw);
+  display: grid;
+  gap: 4px;
+  background: #082c3e;
+  padding: 6px;
+  border-radius: 16px;
+}
+.crew #players button { text-align: left; box-shadow: none; }
+#lake-wallet {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 750;
+  color: #ffe5a0;
+  border-color: #fada8677;
+}
+#lake-wallet::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px #ffdf78, inset 0 0 0 3px #bf760c;
+  background: linear-gradient(135deg,#fff8b8,#f6a51b);
+}
+.lake-top > button:not(#roomTitle), .lake-tools button, .lake-menu button {
+  display: grid;
+  place-items: center;
+  gap: 3px;
+}
+.lake-top > button:not(#roomTitle) { width: 44px; padding: 0; flex-shrink: 0; }
+.lake-top button span { display: none; }
+.lake-top [data-op=leave] svg { color: #ffc3ab; }
+.lake-tools { left: var(--left); bottom: var(--bottom); }
+.lake-tools button:not(#action) {
+  min-height: 54px;
+  font-size: 12px;
+  padding: 5px 10px;
+  min-width: 58px;
+  border-radius: 14px;
+}
+.lake-tools svg { color: #a4f4e2; }
+.lake-tools [data-op=tools] { display: none; }
+.lake-menu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lake-room #controls {
+  right: var(--right);
+  bottom: var(--bottom);
+  flex-wrap: nowrap;
+  padding: 0;
+}
+.lake-room #controls #action {
+  order: 1;
+  width: clamp(155px, 17vw, 230px);
+  min-height: 56px;
+  border-radius: 30px;
+  font-size: 18px;
+}
+.lake-room:not(.reeling) #action.primary {
+  background: linear-gradient(#ffe794, #ffb533);
+  border: 2px solid #fff0bd;
+  box-shadow: 0 3px 0 #b36b17, 0 2px 14px #ffcc4938;
+}
+.lake-room #aux { flex-wrap: nowrap; }
+.lake-room #aux button { white-space: nowrap; }
+.lake-room #bait:disabled { opacity: 0.85; }
+.lake-room #guide:not(:empty), .lake-room #status:not(:empty) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: var(--dock);
+  margin: 0;
+  border-radius: 18px;
+  padding: 5px 12px;
+  background: #062838eb;
+  color: white;
+  font-size: 13px;
+  width: max-content;
+  max-width: 95%;
+  text-align: center;
+  pointer-events: none;
+}
+.lake-room #guide button {
+  pointer-events: auto;
+  min-height: 32px;
+  color: #ffe191;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.lake-room #status:empty { display: none; }
+.lake-room.reeling #status:not(:empty) {
+  left: var(--left);
+  bottom: calc(var(--bottom) + 13px);
+  transform: none;
+  max-width: calc(100% - 400px);
+  text-align: left;
+  background: transparent;
+}
+.lake-news {
+  position: absolute;
+  top: calc(var(--top) + 61px);
+  left: var(--left);
+  right: var(--right);
+  max-height: calc(100% - var(--dock) - var(--top) - 70px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  gap: 5px;
+}
+.lake-news #result:not(:empty), .lake-news #vote:not(:empty) {
+  pointer-events: auto;
+  margin: 0;
+  max-width: min(100%, 680px);
+  background: #fff9eaf7;
+  color: #163c42;
+  box-shadow: 0 5px 22px #03283940;
+  overflow: auto;
+}
+.lake-news #result button, .lake-news #vote button { min-height: 38px; }
+.lake-news #result.compact small { display: none; }
+.lake-room:has(#meters:not([hidden])) .lake-top { display: none; }
+body:has(.lake-room) #toast { bottom: 32%; }
+body:has(.lake-room) #mebi-shared-chat {
+  bottom: calc(22px + env(safe-area-inset-bottom));
+}
+body:has(#mebi-shared-chat:not([hidden])) .lake-tools { left: calc(var(--left) + 110px); }
+body:has(.lake-room.reeling) #mebi-shared-chat { display: none; }
+@media (max-width: 1080px) {
+  .lake-tools button:not([data-op=tools]) { display: none; }
+  .lake-tools [data-op=tools] { display: grid; }
+  .lake-room #controls #action { width: 154px; }
+}
+@media (max-width: 720px), (max-height: 500px) {
+  .lake-room {
+    --left: max(8px, env(safe-area-inset-left));
+    --right: max(8px, env(safe-area-inset-right));
+    --top: max(7px, env(safe-area-inset-top));
+    --bottom: max(7px, env(safe-area-inset-bottom));
+    --dock: calc(var(--bottom) + 62px);
+  }
+  .lake-top, .lake-room #controls { gap: 5px; }
+  .lake-top #roomTitle {
+    max-width: 38vw;
+    padding: 6px 18px 6px 8px;
+    font-size: 12px;
+  }
+  #roomTitle::after { right: 5px; }
+  #roomTitle small { font-size: 11px; }
+  .lake-top #lake-wallet, .lake-top summary {
+    padding: 5px 8px;
+    font-size: 12px;
+    border-radius: 14px;
+  }
+  .crew summary::before, #lake-wallet span { display: none; }
+  .crew #players { left: auto; right: -90px; }
+  .lake-news { top: calc(var(--top) + 52px); }
+  .lake-news #result:not(:empty) {
+    padding: 6px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .lake-news #result button, .lake-news #vote button {
+    font-size: 12px;
+    padding: 5px 9px;
+  }
+  .lake-news #result div { min-width: 115px; }
+  .lake-news #result img { width: 50px; }
+  .lake-room #controls #action { width: clamp(112px, 36vw, 146px); padding: 5px; font-size: 16px; }
+  .lake-room #controls #bait, .lake-room #aux button {
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  .lake-room #controls #bait { max-width: 32vw; }
+  .lake-tools button:not(#action) { padding: 4px 7px; min-width: 48px; }
+  .lake-room #guide:not(:empty), .lake-room #status:not(:empty) {
+    font-size: 12px;
+    padding: 4px 8px;
+    gap: 5px;
+  }
+  .lake-room.reeling #status:not(:empty) {
+    left: 50%;
+    bottom: var(--dock);
+    transform: translateX(-50%);
+    max-width: 96%;
+    text-align: center;
+    background: #062838ed;
+  }
+}
+@media (max-width: 640px) {
+  body:has(#mebi-shared-chat:not([hidden])) .lake-tools { left: var(--left); }
+  body:has(.lake-room) #mebi-shared-chat { bottom: calc(123px + env(safe-area-inset-bottom)); }
+  .lake-room #aux [data-op=challenge] { display: none; }
+  .lake-room:not(.reeling) #controls:has(#aux [data-op=toggle]) #bait { display: none; }
+  .lake-room #guide:not(:empty), .lake-room #status:not(:empty) { max-width: 96%; }
+  .lake-room #controls { max-width: calc(100% - var(--left) - var(--right) - 58px); }
+  .lake-room.reeling #controls { max-width: none; }
+  .lake-room #controls #action { flex-shrink: 0; }
+}
+@media (max-height: 500px) {
+  .lake-top #roomTitle small { display: none; }
+  .lake-top #roomTitle { max-width: 24vw; }
+  .lake-room .lake-news { top: calc(var(--top) + 47px); }
+  .lake-room .lake-news #result:not(:empty) { max-width: 90%; }
+  .lake-room #result img { width: 36px; }
+  .lake-room .overlay { justify-content: center; }
+  .lake-room .overlay span { font-size: 11px; padding: 3px 6px; }
+  .lake-room #guide:not(:empty), .lake-room #status:not(:empty) {
+    bottom: calc(var(--bottom) + 6px);
+    left: calc(var(--left) + 62px);
+    transform: none;
+    max-width: calc(100% - 375px - var(--left) - var(--right));
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  body:has(.lake-room) #mebi-shared-chat { bottom: calc(73px + env(safe-area-inset-bottom)); }
+  body:has(#mebi-shared-chat:not([hidden])) .lake-tools { left: var(--left); }
+  .lake-room #aux [data-op=challenge] { display: none; }
+  .lake-tools button:not([data-op=tools]) { display: none; }
+  .lake-tools [data-op=tools] { display: grid; }
+  .lake-room.reeling #status:not(:empty) {
+    bottom: calc(var(--bottom) + 6px);
+    left: var(--left);
+    transform: none;
+    max-width: calc(100% - 275px - var(--left) - var(--right));
+  }
+}
+@media (max-height: 500px) and (max-width: 565px) {
+  .lake-room #guide:not(:empty), .lake-room #status:not(:empty),
+  .lake-room.reeling #status:not(:empty) {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: var(--dock);
+    max-width: 88%;
+    background: #062838ed;
+  }
+  .lake-room #guide button { min-height: 28px; }
 }

@@ -304,6 +304,22 @@ function showSummary() {
       : ''
   }<nav>${btn('home', 'Về cảng', 'sea')}</nav></section>`;
 }
+function lakeButton(op, label, path) {
+  return `<button type="button" data-op="${op}" title="${label}" aria-label="${label}">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none"
+      stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>
+    <span>${label}</span></button>`;
+}
+function lakeTools() {
+  return [
+    lakeButton('shop', 'Shop', 'M4 9h16l1 12H3zM8 10V7a4 4 0 0 1 8 0v3'),
+    lakeButton('rods', 'Xưởng cần', 'M3 21 8 14Q14 4 21 4v11a3 3 0 1 1-6 0l2 1M7 14l3 2'),
+    lakeButton('book', 'Sổ cá', 'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15'),
+    lakeButton('tank', 'Bể cá', 'M3 12Q12 1 19 12Q12 23 3 12ZM18 12l4-5v10zM8 11h.3'),
+    lakeButton('signals', 'Tín hiệu', 'M3 4h18v13H10l-6 4v-4H3zM7 10h.2M12 10h.2M17 10h.2'),
+    lakeButton('guide', 'Cách chơi', 'M9 9a3 3 0 1 1 5 2l-2 2v1m0 3h.1M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0'),
+  ].join('');
+}
 async function enter(op, details = {}) {
   const name = $('#name')?.value.trim() || localStorage.fishingName || '';
   localStorage.fishingName = name;
@@ -318,14 +334,47 @@ async function enter(op, details = {}) {
   guide = !p.guide;
   pinned = false;
   lastEvent = me.result?.key;
-  app.innerHTML = `<section class="room"><div class="bar"><div id="roomTitle"></div><div class="row">${btn('room', 'Phòng')}${btn('shop', 'Shop')}${btn('settings', '⚙')}${btn('leave', 'Rời', 'warn')}</div></div>
- <div id="vote"></div>
- <div class="scene"><canvas id="water" aria-label="Chọn điểm thả trong khung nét đứt"></canvas><div class="overlay"><span id="event"></span><span id="task"></span></div><div id="feedback"></div>
- ${column}<div id="warning" aria-live="polite"></div>
- <div id="meters" hidden><div><b id="tLabel"></b><div class="meter"><div id="tension"></div></div></div><div><b id="pLabel"></b><div class="meter"><div id="progress"></div></div></div></div>
- </div><div id="guide"></div><div id="result"></div><div id="controls"><button id="bait" data-op="bait"></button><button id="action" class="primary"></button><div id="aux"></div></div><div id="status"></div>
- <hr><div class="bar"><div id="players"></div>${btn('signals', 'Gửi tín hiệu')}</div></section>
- <nav>${btn('rods', 'Xưởng cần')}${btn('book', 'Sổ cá')}${btn('tank', 'Bể cá')}${btn('guide', 'Cách chơi')}</nav>`;
+  app.innerHTML = `<section class="room lake-room">
+    <div class="scene">
+      <canvas id="water" aria-label="Chọn điểm thả trong khung nét đứt"></canvas>
+      <div id="feedback"></div>
+      ${column}<div id="warning" aria-live="polite"></div>
+      <div id="meters" hidden>
+        <div><b id="tLabel"></b><div class="meter"><div id="tension"></div></div></div>
+        <div><b id="pLabel"></b><div class="meter"><div id="progress"></div></div></div>
+      </div>
+    </div>
+    <div class="lake-top">
+      <button id="roomTitle" data-op="room" title="Thông tin phòng"></button>
+      <details class="crew">
+        <summary title="Cần thủ trong phòng" aria-label="Cần thủ trong phòng"><span id="seats"></span></summary>
+        <div id="players"></div>
+      </details>
+      <span id="lake-wallet"></span>
+      ${lakeButton('settings', 'Cài đặt', 'M4 7h5m4 0h7M4 17h9m4 0h3M9 4v6h4V4zM13 14v6h4v-6z')}
+      ${lakeButton('leave', 'Rời phòng', 'M10 4H4v16h6M8 12h13m-5-5 5 5-5 5')}
+    </div>
+    <div class="lake-news">
+      <div id="vote"></div>
+      <div id="result" aria-live="polite"></div>
+      <div class="overlay"><span id="event"></span><span id="task"></span></div>
+    </div>
+    <div class="lake-tools">
+      ${lakeButton('tools', 'Tiện ích', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z')}
+      ${lakeTools()}
+    </div>
+    <div id="guide"></div>
+    <div id="status"></div>
+    <div id="controls">
+      <div id="aux"></div>
+      <button id="bait" data-op="bait"></button>
+      <button id="action" class="primary"></button>
+    </div>
+  </section>`;
+  const crew = $('.crew');
+  $('.lake-room').onclick = (e) => {
+    if (!crew.contains(e.target) || e.target.closest('#players button')) crew.open = false;
+  };
   $('#water').onclick = (e) => {
     if (me.phase !== 'IDLE' || r.watch) return;
     const pick = pointAt($('#water'), r, e);
@@ -362,10 +411,12 @@ function update() {
     active = !!me.reelSnapshot && !r.watch,
     bite = phase === 'BITE',
     empty = !p.stock[p.bait];
+  put('#lake-wallet', fmt(balance) + '<span>Công Đức</span>');
+  $('#lake-wallet').title = money(balance);
   const available = p.stock[p.bait] - Number(phase === 'CASTING');
   put(
     '#roomTitle',
-    `<b>${zones[r.zone]} · ${r.code}</b><br><small>${r.name} · ${r.size}/${r.capacity} ghế${direct && r.capacity > 1 ? ' · ' + (peers.count() ? 'P2P ' + peers.count() + '/' + (r.size - 1) : 'HTTP') : ''}</small>`,
+    `<b>${zones[r.zone]} · ${r.code}</b><small>${r.name}${direct && r.capacity > 1 ? ' · ' + (peers.count() ? 'P2P ' + peers.count() + '/' + (r.size - 1) : 'HTTP') : ''}</small>`,
   );
   put(
     '#vote',
@@ -408,11 +459,12 @@ function update() {
   );
   put(
     '#guide',
-    guide
-      ? `<span>① Chọn điểm thả　② Chờ phao chìm rồi giật　③ Giữ sang phải · Nhả về trái · Giữ mốc trong khung vàng</span>${btn('skip', 'Bỏ qua')}`
+    guide && !r.watch && !active && !reel && !(idle && available <= 5)
+      ? `<span>${idle ? 'Chạm trong khung nét đứt rồi thả câu' : bite ? 'Phao chìm! Nhấn Giật ngay' : 'Chờ phao chìm rồi nhấn Giật'}</span>${btn('skip', 'Bỏ qua')}`
       : '',
   );
   $('.room').classList.toggle('reeling', active);
+  if (active || bite) $('.crew').open = false;
   $('#column').hidden = !active;
   $('#meters').hidden = !reel;
   if (reel) {
@@ -435,7 +487,8 @@ function update() {
           's'
       : '',
   );
-  put('#bait', baits[p.bait].name + ' × ' + available + ' · Kho ' + total(p));
+  put('#bait', baits[p.bait].name + ' × ' + available);
+  $('#bait').title = 'Chọn mồi · Kho ' + total(p);
   $('#bait').disabled = !idle || r.watch;
   const button = $('#action');
   button.disabled = !r.watch && idle && (me.cool > clock() || r.next != null);
@@ -478,7 +531,7 @@ function update() {
       : idle && available <= 5
         ? 'Chỉ còn ' + available + ' viên ' + baits[p.bait].name
         : idle
-          ? 'Chọn điểm thả trong làn · Chạm hoặc nhấn Space'
+          ? (guide || r.watch ? '' : 'Chọn điểm thả · Chạm hoặc nhấn Space')
           : active
             ? p.settings.tap
               ? 'Chạm bất kỳ đâu để đổi hướng · Giữ mốc trong khung vàng'
@@ -487,6 +540,7 @@ function update() {
               ? 'Giữ để kéo, nhả để giảm độ căng'
               : '',
   );
+  put('#seats', r.size + '/' + r.capacity);
   put(
     '#players',
     r.people
@@ -823,6 +877,8 @@ async function handle(value) {
       );
     case 'exit':
       return done('leave');
+    case 'tools':
+      return open('Tiện ích', `<div class="lake-menu">${lakeTools()}</div><nav>${btn('challenge', 'Hải đăng')}${btn('room', 'Phòng')}</nav>`);
     case 'room':
       return roomMenu();
     case 'owner':
