@@ -1,5 +1,7 @@
 import { config as c, zones, signals, baits, skins, rods, exhibit } from './catalog.js';
 import { advance, cast, hook, migration, record, resume, snapshot } from './engine.js';
+import { stock, attract, release } from './stocking.js';
+import { landing } from './school.js';
 import { check } from '../src/bank-engine.js';
 import { inputEdge, resetInput } from './reeling.js';
 import { reelConfig } from './reel-config.js';
@@ -43,6 +45,7 @@ const stats = () => ({ caught: 0, fresh: 0, heavy: null, gross: 0, paid: 0, net:
 function zoneChange(r) {
   if (r.next != null && !r.people.some((m) => m.cast)) {
     r.zone = r.next;
+    delete r.school;
     r.next = null;
   }
 }
@@ -105,6 +108,7 @@ function finish(ctx, r, m, reason, at) {
     bait: a.bait,
     used: !!a.used,
   });
+  release(r, a, reason, at);
   m.result = result;
   p.last = result;
   m.cast = null;
@@ -130,7 +134,8 @@ function update(ctx, r, now, returning, coldSeats) {
     if (now - m.seen >= c.lease + grace) m.away ??= m.seen + c.lease;
     const a = m.cast;
     if (a) {
-      const end = advance(a, ctx.user(m.id), m.away ?? now);
+      const end = advance(a, ctx.user(m.id), m.away ?? now, (first, rng) =>
+        attract(r, m, a, first, migration(a.zone, a.water)?.id, rng));
       if (end) outcomes.push([m, ...end]);
       else if (m.away && now - m.away + a.paused >= c.pause)
         outcomes.push([m, 'lost', m.away + c.pause - a.paused]);
@@ -200,6 +205,7 @@ function command(ctx, p, r, m, b, now) {
       'Chọn điểm trong làn của bạn',
     );
     m.cast = cast(p, r.zone, b.point, now);
+    m.cast.landing = landing(r.people, m.key, b.point);
     m.result = null;
   } else if (['hook', 'cancel', 'input'].includes(b.op)) {
     // The step just before this input can itself land the fish. Keep that transaction.
@@ -316,6 +322,7 @@ function view(ctx, r, m, now, tab) {
     t = r.task;
   return {
     ...publicRoom(r),
+    school: r.school,
     me: m.key,
     owner: r.owner === m.id,
     watch: m.tab !== tab,
@@ -565,6 +572,7 @@ export function fishing(sql, id, b, now, bank, idle) {
       sql.exec('DELETE FROM fish_rooms WHERE code=?', room.code);
       continue;
     }
+    stock(room);
     if (idle) {
       const active = room.people.some(m => m.cast);
       const heartbeat = stored && room.people.some(m => stored.seats.get(m.key) !== m.seen);

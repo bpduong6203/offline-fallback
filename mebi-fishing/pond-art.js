@@ -1,4 +1,5 @@
-import { fish, shines } from './catalog.js';
+import { bankView } from './views.js';
+import { shines } from './catalog.js';
 import { swimBody, wander } from './swim.js';
 import { fishModels } from './fish-models.js';
 
@@ -9,7 +10,7 @@ export function setAtlas(image) {
   atlas = image;
 }
 
-export function portrait(ctx, id, shine, width, time = 0, energy = 0, turn = 0) {
+export function portrait(ctx, id, shine, width, time = 0, energy = 0, turn = 0, bank = null) {
   const index = Number(id.slice(1)) - 1;
   const height = width * 0.75;
   if (shine) {
@@ -18,10 +19,15 @@ export function portrait(ctx, id, shine, width, time = 0, energy = 0, turn = 0) 
     halo.addColorStop(1, shines[shine].color + '00');
     ellipse(ctx, 0, 0, width / 2, height / 2, halo);
   }
-  const sx = (index % 10) * 200;
-  const sy = Math.floor(index / 10) * 150;
-  if (energy) swimBody(ctx, atlas, sx, sy, width, fishModels[id], time, energy, turn);
-  else ctx.drawImage(atlas, sx, sy, 200, 150, -width / 2, -height / 2, width, height);
+  let sx = (index % 10) * 200;
+  let sy = Math.floor(index / 10) * 150;
+  let sheet = atlas;
+  if (bank != null) {
+    sheet = bankView(atlas, sx, sy, fishModels[id], bank);
+    sx = sy = 0;
+  }
+  if (energy) swimBody(ctx, sheet, sx, sy, width, fishModels[id], time, energy, turn);
+  else ctx.drawImage(sheet, sx, sy, 200, 150, -width / 2, -height / 2, width, height);
   if (shine) {
     for (let i = 0; i < 5; i++) {
       ctx.save();
@@ -35,14 +41,6 @@ export function portrait(ctx, id, shine, width, time = 0, energy = 0, turn = 0) 
     }
   }
 }
-
-const localFish = Array.from({ length: 6 }, (_, zone) =>
-  fish.filter((species) => species.zone === zone && species.rank < 3).map((species) => species.id),
-);
-
-const underwaterModels = Object.fromEntries(Object.entries(fishModels).map(([id, model]) =>
-  [id, { ...model, base: '#144663', accent: '#74d8d2', feature: null, markings: 'lateral' }],
-));
 
 const tau = Math.PI * 2;
 const tails = {
@@ -264,32 +262,30 @@ const headShapes = {
   lure: 'M12 -6 Q23 -27 36 -14 L37 -11 Q24 -23 16 -6Z',
 };
 
-export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0, top = true, submerged = false) {
-  // At the end of a pass the side profile turns edge-on. Blend through
-  // the dorsal model so the fish retains volume as it changes direction.
-  const sideView = top ? Math.min(1, Math.abs(Math.cos(angle)) / 0.42) : 1;
-  const blend = sideView * sideView * (3 - 2 * sideView);
-  if (atlas && !submerged && blend > 0) {
+export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0, top = true) {
+  const model = fishModels[id];
+  if (atlas) {
+    const heading = Math.cos(angle);
+    const pitch = Math.sin(time * 3.1) * 0.036 * energy;
+    const bank = top ? 1 - Math.abs(heading) : null;
     ctx.save();
     ctx.translate(x, y);
-    ctx.globalAlpha *= blend;
-    const pitch = Math.sin(time * 3.1) * 0.036 * energy;
     if (top) {
-      // Keep the dorsal fin upright while the fish turns.
-      const heading = Math.cos(angle);
-      const bank = Math.sin(angle) * Math.min(1, Math.abs(heading) * 3);
-      ctx.rotate(bank * Math.sign(heading) * 0.42 + pitch);
-      const facing = Math.sign(heading) * (0.45 + 0.55 * Math.tanh(2.5 * Math.abs(heading)));
-      ctx.scale(-facing, 1 - 0.13 * Math.abs(bank));
-    } else {
-      ctx.rotate(angle + pitch);
-      ctx.scale(-1, 1);
+      ctx.save();
+      ctx.translate(3, 7 * size);
+      ctx.rotate(angle);
+      ellipse(ctx, -3, 0, 33 * size, 8 * size, '#00394a46');
+      ctx.restore();
     }
-    portrait(ctx, id, shine, size * (top ? 84 : 94), time, energy, top ? Math.sin(angle) : 0);
+    ctx.rotate(angle + pitch);
+    // Mirror around the spine at the symmetric overhead frame.
+    const flip = top && heading < 0 ? -1 : 1;
+    ctx.scale(-(1 - bank * 0.22), flip);
+    portrait(ctx, id, shine, size * (top ? 84 : 94), time, energy,
+      top ? Math.sin(angle) * flip : 0, bank);
     ctx.restore();
-    if (blend === 1) return;
+    return;
   }
-  const model = submerged ? underwaterModels[id] : fishModels[id];
   const accent = shine === 6 ? '#9865d8' : shine ? shines[shine].color : model.accent;
   const speed = model.tail === 'ribbon' || model.tail === 'whip' ? 5.5 : 7;
   const hips = Math.sin(time * speed) * 3 * energy;
@@ -297,7 +293,6 @@ export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0
   const finAngle = Math.sin(time * speed + 1) * 0.22 * energy;
 
   ctx.save();
-  if (atlas && !submerged) ctx.globalAlpha *= 1 - blend;
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.scale(size * model.length, size * model.depth * (top ? 0.82 : 1));
@@ -421,13 +416,8 @@ export function pondWater(ctx, w, h, time, zone = 0) {
   }
 }
 
-export function pondFishId(zone, i) {
-  const list = localFish[zone];
-  return list[i % list.length];
-}
-
 export function swimPond(ctx, w, h, time, exhibits, zone = 0, reduced = false) {
-  const ids = exhibits ? exhibits.map((item) => item.id) : localFish[zone].slice(0, 6);
+  const ids = exhibits.map(item => item.id);
   const members = wander(ctx.canvas, w, h, time, ids, !!exhibits, reduced);
   for (const [i, member] of members.entries()) {
     const { x, y, angle, clock, speed, pace } = member;

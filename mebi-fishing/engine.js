@@ -25,6 +25,10 @@ export function roll(zone, bait, now, level, tutorial = false, rng = random, ski
     .filter((f) => f.zone === zone && f.rank === rank)
     .flatMap((f) => (f.id === event?.id ? [f, f, f] : [f]));
   const f = choices[Math.floor(rng() * choices.length)];
+  return specimen(f, skin, rng);
+}
+function specimen(f, skin, rng) {
+  const rank = f.rank;
   const grams = f.min + Math.floor((f.max - f.min + 1) * rng() ** 2);
   const shine = rollShine(skin, rng());
   const reward = f.reward * shines[shine].multiplier;
@@ -99,7 +103,7 @@ export function step(a) {
   if (a.steps >= 900) return 'timeout';
 }
 // Advance to the authoritative timestamp before accepting any input.
-export function advance(a, p, now) {
+export function advance(a, p, now, select) {
   if (
     !['CASTING', 'WAITING', 'BITE', 'REELING'].includes(a.phase) ||
     (a.used && (!a.fish || !Object.hasOwn(species, a.fish.id))) ||
@@ -114,14 +118,23 @@ export function advance(a, p, now) {
     const rng = () => a.draws?.[i++] ?? random();
     // Already airborne before the upgrade gates shipped: preserve the original pool.
     const level = a.version >= 3 ? a.rod.level : rods.length;
-    const f = roll(a.zone, a.bait, a.water, level, !p.tried, rng, a.version >= 4 ? a.skin : 0);
+    const f = select && a.version >= 5
+      ? specimen(select(!p.tried, rng), a.skin, rng)
+      : roll(a.zone, a.bait, a.water, level, !p.tried, rng, a.version >= 4 ? a.skin : 0);
     p.tried = true;
-    const bite = a.water + c.wait + Math.floor(c.jitter * rng());
+    const { track } = a;
+    const distance = track ? Math.hypot(track.from.x - track.to[0], track.from.y - track.to[1]) : 0;
+    const duration = a.version >= 5
+      ? c.wait + Math.floor(c.jitter * rng() + distance * 6)
+      : 4000 + Math.floor(5000 * rng());
+    // Share the swim time only. The final nibble delay stays on the server.
+    if (track) track.duration = c.wait + Math.floor(distance * 6);
+    const bite = (track?.start ?? a.water) + duration;
     Object.assign(a, {
       phase: 'WAITING',
       fish: f,
       bite,
-      teases: Math.floor(rng() * 3),
+      teases: track ? 0 : Math.floor(rng() * 3),
       expires: bite + c.reaction[f.rank] + a.rod.extra,
       ...(!a.reelVersion && { strain: 11 + f.rank * 2, pull: 20 - f.rank * 2 }),
     });
@@ -152,6 +165,7 @@ export function advance(a, p, now) {
 }
 export function resume(a, ms) {
   a.paused += ms;
+  if (a.track) a.track.start += ms;
   for (const key of ['start', 'water', 'bite', 'expires', 'hooked', 'ready', 'last'])
     if (a[key] != null) a[key] += ms;
   resetInput(a);
@@ -164,6 +178,8 @@ export function snapshot(a, now, own) {
     phase,
     point,
     water,
+    ...(a.landing && { landing: a.landing }),
+    ...(a.track && { track: a.track }),
     ...(own && { castKey: a.key }),
     bob:
       phase === 'WAITING' && [1300, 3100].slice(0, a.teases).some((x) => elapsed >= x && elapsed < x + 300),

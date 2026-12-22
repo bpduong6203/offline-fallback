@@ -357,7 +357,7 @@ test('shine probabilities, reward multipliers and rarest aquarium specimen', () 
     const draws = [0.999, 0.999, 0, (i + 0.5) / 1000];
     const caught = roll(5, 0, 100000, 10, false, () => draws.shift());
     assert.equal(caught.id, 'F90');
-    assert.equal(caught.reward, [80, 160, 240, 320, 400, 640, 960][caught.shine]);
+    assert.equal(caught.reward, [160, 320, 480, 640, 800, 1280, 1920][caught.shine]);
     counts[caught.shine]++;
   }
   assert.deepEqual(counts, [815, 100, 50, 20, 10, 4, 1]);
@@ -553,7 +553,7 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   assert.equal(caught.perfect, true);
   assert.equal(out.profile.book[caught.id].perfect, 1);
   assert.equal(caught.perfectMultiplier, 2);
-  assert.equal(caught.reward, 96);
+  assert.equal(caught.reward, 192);
   assert.equal(out.balance, caught.reward);
   assert.equal(out.profile.stock[0], 49);
   assert.equal(caught.reason, 'landed');
@@ -569,7 +569,7 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   assert.equal((await call('buy', buy)).balance, caught.reward - 1);
   const rows = sql.exec("SELECT * FROM bank_log WHERE kind='FISHING_CATCH_REWARD'").toArray();
   assert.equal(rows.length, 1);
-  assert.equal(JSON.parse(rows[0].data).amount, 96);
+  assert.equal(JSON.parse(rows[0].data).amount, 192);
   const account = rows[0].owner;
   sql.exec('UPDATE w' + account + '_merit_balance SET balance=10000');
   for (let i = 1; i < 10; i++)
@@ -579,4 +579,51 @@ test('catch on final input, retry after rollback, shared balance, aquarium, rod 
   const purchases = await Promise.allSettled([call('buy', skin), call('buy', skin)]);
   assert.equal(purchases.filter((x) => x.status === 'fulfilled').length, 1);
   assert.equal((await call('skin', { item: 1 })).profile.skin, 1);
+});
+
+test('four simultaneous casts reserve separate members of the same visible school', t => {
+  const { client, db, go, time } = setup(t);
+  const players = ['a', 'b', 'c', 'd'].map(id => client(id));
+  const { code, school } = players[0]('create', room).room;
+  for (const other of players.slice(1)) assert.deepEqual(other('join', { code, zone: 0 }).room.school, school);
+  for (const send of players) send('cast', { point: [0.5, 0.5] });
+  go(config.flight);
+  const state = players[0]('poll').room;
+  const slots = state.people.map(p => p.track.slot);
+  assert.equal(new Set(slots).size, 4);
+  const stored = JSON.parse(db.prepare('SELECT data FROM fish_rooms WHERE code=?').get(code).data);
+  for (const { cast: a } of stored.people) {
+    assert.equal(a.fish.id, school[a.track.slot].id);
+    assert.equal(a.fish.rank, 0);
+    assert.ok(a.bite >= a.water + 7000);
+  }
+  changeCast(db, code, 'a', a => {
+    hook(a, time());
+    a.last = a.ready = time();
+    a.reel.p = 99.99;
+  });
+  go(200);
+  const landed = players[0]('poll').room;
+  assert.equal(landed.people[0].result.id, school[slots[0]].id);
+  assert.ok(landed.school[slots[0]].enter > time());
+  for (const slot of slots.slice(1)) assert.equal(landed.school[slot].seed, school[slot].seed);
+});
+
+test('a direct splash scares a fish away before it can take the bait', async t => {
+  const { position } = await import('../mebi-fishing/school.js');
+  const { client, go, time } = setup(t);
+  const send = client('a');
+  const { school } = send('create', room).room;
+  const at = time() + config.flight;
+  const pos = position(school[2], at);
+  const v = Math.max(0, Math.min(1, (pos.y - 150) / 145));
+  send('cast', { point: [(pos.x - 63) / 774, v] });
+  go(config.flight);
+  const state = send('poll').room;
+  const startled = state.school[2];
+  assert.equal(startled.escape.at, at);
+  const after = position(startled, at + 500);
+  assert.ok(Math.abs(after.x - pos.x) > 75);
+  assert.deepEqual(position(startled, at + 5500), position(school[2], at + 5500));
+  assert.ok(state.people[0].track.slot !== 2 || state.people[0].track.start >= at + 5500);
 });

@@ -2,12 +2,12 @@ export const zones = ['Hồ Sen', 'Suối Trúc', 'Rừng Đước', 'Vịnh San
 export const ranks = ['Thường', 'Khá hiếm', 'Hiếm', 'Sử thi', 'Huyền thoại'];
 export const requiredLevel = [1, 2, 4, 7, 10];
 export const config = {
-  version: 4,
+  version: 5,
   starter: 50,
   flight: 600,
   cooldown: 1500,
-  wait: 4000,
-  jitter: 5000,
+  wait: 7000,
+  jitter: 3500,
   step: 50,
   lease: 2500,
   pause: 15000,
@@ -15,7 +15,7 @@ export const config = {
   vote: 20000,
   challenge: 300000,
   heartbeat: 500,
-  rewards: [4, 8, 16, 32, 80],
+  rewards: [8, 16, 32, 64, 160],
   reaction: [2400, 2100, 1900, 1700, 1500],
 };
 // Independent of species, rank and bait. Chance is in thousandths.

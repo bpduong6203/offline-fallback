@@ -82,7 +82,7 @@ try {
     };
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     async function until(expression, label) {
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < (label.startsWith('bite') ? 240 : 120); i++) {
         if (await evaluate(expression)) return;
         await wait(100);
       }
@@ -275,11 +275,11 @@ try {
     assert(await evaluate('window.latePolls > 0'));
     const earned = await evaluate("document.querySelector('#wallet').textContent");
     const perfectBonus = await evaluate("document.querySelector('#result .perfect')?.textContent.includes('×2 Công Đức') === true");
-    const ordinaryRewards = [4, 8, 12, 16, 20, 32, 48];
+    const ordinaryRewards = [8, 16, 24, 32, 40, 64, 96];
     assert(ordinaryRewards.some(reward => earned === '● ' + reward * (perfectBonus ? 2 : 1) + ' Công Đức'));
     assert.match(await evaluate("document.querySelector('#bait').textContent"), /49/);
     await click('#result button');
-    await until("!!document.querySelector('.tank img')", 'aquarium');
+    await until("document.querySelector('#aquarium-water')?.width >= 640 && !!document.querySelector('.tank-species button')", 'aquarium');
     await op('close');
     await op('shop');
     assert.match(await evaluate("document.querySelector('dialog').innerText"), /Thường 100%/);
@@ -416,9 +416,35 @@ try {
       assert.match(await run("document.querySelector('#action').textContent"), /Thu cần/);
     await Promise.all(
       [evaluate, ...guests.map((x) => x.other)].map(async (run) => {
-        for (let i = 0; i < 110; i++) {
+        for (let i = 0; i < 265; i++) {
           if (await run("document.querySelector('#action').textContent==='GIẬT!'")) {
-            await run("document.querySelector('#action').click()");
+            // Bite times depend on distance. Keep early reels alive while the
+            // other players are still waiting, using only the visible controls.
+            await run(`(() => {
+              document.querySelector('#action').click();
+              let held = false, prev = 0.28, last = performance.now();
+              const key = down => document.body.dispatchEvent(new KeyboardEvent(
+                down ? 'keydown' : 'keyup', { code: 'Space', bubbles: true }));
+              const timer = setInterval(() => {
+                const c = document.querySelector('#column');
+                if (!c || c.hidden) return;
+                const glass = c.querySelector('.glass').getBoundingClientRect();
+                const center = selector => {
+                  const box = c.querySelector(selector).getBoundingClientRect();
+                  return (box.left + box.width / 2 - glass.left) / glass.width;
+                };
+                const now = performance.now(), x = center('.band'), fish = center('.swimmer i');
+                const speed = 1000 * (x - prev) / Math.max(1, now - last);
+                const progress = +c.querySelector('.gauge').getAttribute('aria-valuenow');
+                const aim = progress > 65 ? (fish > 0.5 ? 0 : 1) : fish;
+                const next = x + speed * 0.19 < aim;
+                if (held !== next) key(next);
+                held = next;
+                prev = x;
+                last = now;
+              }, 50);
+              window.releaseReel = () => { clearInterval(timer); if (held) key(false); };
+            })()`);
             return;
           }
           await wait(90);
@@ -427,6 +453,7 @@ try {
       }),
     );
     await wait(350);
+    for (const run of [evaluate, ...guests.map((x) => x.other)]) await run("window.releaseReel()");
     for (const run of [evaluate, ...guests.map((x) => x.other)])
       assert(await run("document.querySelectorAll('#column:not([hidden])').length===1"));
     await evaluate("window.activeReelColumn = document.querySelector('#column')");

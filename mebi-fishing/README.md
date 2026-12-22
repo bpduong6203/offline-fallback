@@ -5,7 +5,18 @@
 1. Dùng Node.js 24 và chạy `npm ci` nếu chưa có thư viện. Chạy `npm run dev` ở thư mục gốc.
 2. Mở [Mebi Fishing](http://localhost:5173/mebi-fishing). Chọn **Câu một mình** để thử ở Hồ Sen hoặc **Tạo phòng** để chọn vùng, quyền truy cập và sức chứa.
 3. Để thử 2–4 người, dùng các hồ sơ trình duyệt có kho cookie riêng. Mở liên kết mời hoặc nhập mã phòng ở mỗi hồ sơ. Hai tab cùng hồ sơ dùng chung ví và ghế. Chọn **Tiếp quản** để chuyển quyền điều khiển.
-4. Chọn điểm thả trong làn, thả câu, chờ **GIẬT!**, nhấn một lần rồi nhả. Giữ để nâng · Nhả để hạ · Giữ cá trong vùng xanh. Khi kéo cá, giữ chuột trái hoặc chạm giữ ở bất kỳ đâu trên màn hình chơi, trừ nút **Thu cần**. Phím cách và nút chính vẫn hoạt động. Có thể bật **Chạm để đổi hướng** trong Cài đặt.
+4. Chọn điểm thả trong làn, thả câu, chờ **GIẬT!**, nhấn một lần rồi nhả. Giữ để dịch khung vàng sang phải, nhả để dịch sang trái. Giữ mốc cá trong khung vàng. Khi kéo cá, giữ chuột trái hoặc chạm giữ ở bất kỳ đâu trên màn hình chơi, trừ nút **Thu cần**. Phím cách và nút chính vẫn hoạt động. Có thể bật **Chạm để đổi hướng** trong Cài đặt.
+
+## Đàn cá và mồi
+
+Mỗi phòng có 10 con trong vùng đang chơi. Mọi máy dùng chung thứ tự ghế, vị trí phao và quỹ đạo đàn cá. Máy chủ chọn con từ đàn lúc phao chạm nước. Cấp cần giới hạn bậc có thể câu, mồi thay đổi trọng số của từng bậc. Cá gần được ưu tiên và mỗi con chỉ bám theo một phao. Lượt đầu chỉ gặp cá Thường.
+
+- Thả cách cá khoảng một thân. Trong bán kính 42 đơn vị trên mặt hồ chuẩn rộng 900, cá sẽ lao đi, lượn vòng rồi bình tĩnh lại sau 5,5 giây.
+- Khi cá bắt đầu tiếp cận, thời gian đến lúc đớp bằng 7 giây cộng 6 ms cho mỗi đơn vị khoảng cách và thêm ngẫu nhiên dưới 3,5 giây. Nếu toàn bộ cá phù hợp đang hoảng hoặc mới bơi vào, phải chờ thêm.
+- Sau khi bắt, con thay thế cùng bậc bắt đầu bơi vào từ mép hồ sau 0,85 giây và nhập đàn trong 4,6 giây. Nếu câu hụt, con cũ bơi thoát.
+- Điểm cơ bản lần lượt là 8, 16, 32, 64 và 160 Công Đức từ Thường đến Huyền thoại, trước hệ số lấp lánh và thưởng hoàn hảo.
+
+Tranh cá dùng chung cho sổ, hồ và bể cá. Khi cá bơi, trình duyệt dựng và lưu đệm 9 góc nghiêng từ tranh gốc và hình chiếu lưng, sau đó uốn các đoạn thân theo chuyển động đuôi.
 
 ## Thử nghiệm kết nối và tốc độ vẽ
 
@@ -20,7 +31,7 @@ Kênh trực tiếp chỉ hiển thị tín hiệu và thao tác giữ/nhả. M�
 
 Máy chủ xác định kết quả và ghi ví MERIT theo cookie. Phiên đăng nhập chung không cung cấp ID tài khoản cá nhân. Hai máy dùng cookie khác nhau có ví riêng. Không tự động gộp ví theo tên hiển thị hoặc mã phòng.
 
-Cảnh hồ dùng một worker với OffscreenCanvas khi trình duyệt hỗ trợ. Trong mini game kéo cần, nền hồ đứng yên và chỉ vẽ lại khi kích thước hoặc mật độ điểm ảnh đổi. Thanh điều khiển và cá trong cột tiếp tục cập nhật theo nhịp trình duyệt. Nếu worker lỗi hoặc thiếu OffscreenCanvas, game vẽ cảnh trên luồng chính và vẫn giữ nền tĩnh khi kéo cá.
+Cảnh hồ dùng một worker với OffscreenCanvas khi trình duyệt hỗ trợ. Trong lúc kéo cần, worker tiếp tục vẽ đàn cá và cá mắc câu. Thanh kéo cập nhật theo nhịp trình duyệt. Nếu worker lỗi hoặc thiếu OffscreenCanvas, game vẽ cảnh trên luồng chính và vẫn giữ nền tĩnh khi kéo cá.
 
 Chạy `npm run test:fishing:browser -- --peers` để so sánh ba khoảng 6,5 giây trong phòng bốn người rảnh, rồi kiểm tra tắt và bật lại P2P. Thêm `--gpu` để Chrome tự chọn tăng tốc hoặc `--main-render` để kiểm tra khi thiếu OffscreenCanvas. `bytes` là dung lượng phản hồi sau giải mã, `host task ms` là thời gian tác vụ trên luồng chính của tab chủ phòng. Trên localhost, F3 và `window.fishingStats` cho biết khoảng cách P95 giữa các lần cập nhật cảnh và thời gian xử lý cảnh trên luồng chính. Khi dùng worker, thời gian xử lý trên luồng chính chủ yếu là gửi trạng thái. Các số đo này không bao gồm thời gian GPU hoàn tất khung hình.
 

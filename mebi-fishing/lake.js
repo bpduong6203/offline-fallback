@@ -65,12 +65,13 @@ export function createLake() {
         const scene = room && {
           me: room.me,
           zone: room.zone,
+          school: room.school,
           event: !!room.event,
           task: room.task,
           people: room.people.map(player => {
-            const { key, name, away, phase, skin, point, water, held, direction, bob, dash, result, signal } =
+            const { key, name, away, phase, skin, point, landing, track, water, held, direction, bob, dash, result, signal } =
               peers.display(player, now);
-            return { key, name, away, phase, skin, point, water, held, direction, bob, dash, result, signal };
+            return { key, name, away, phase, skin, point, landing, track, water, held, direction, bob, dash, result, signal };
           }),
         };
         busy = true;

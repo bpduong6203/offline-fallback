@@ -460,7 +460,7 @@ function update() {
   put(
     '#guide',
     guide && !r.watch && !active && !reel && !(idle && available <= 5)
-      ? `<span>${idle ? 'Chạm trong khung nét đứt rồi thả câu' : bite ? 'Phao chìm! Nhấn Giật ngay' : 'Chờ phao chìm rồi nhấn Giật'}</span>${btn('skip', 'Bỏ qua')}`
+      ? `<span>${idle ? 'Thả gần cá trong khung nét đứt, tránh ném trúng cá' : bite ? 'Phao chìm! Nhấn Giật ngay' : 'Chờ phao chìm rồi nhấn Giật'}</span>${btn('skip', 'Bỏ qua')}`
       : '',
   );
   $('.room').classList.toggle('reeling', active);
@@ -688,7 +688,7 @@ function bait() {
 function shop() {
   open(
     'Shop mồi · ' + money(balance),
-    `${rodHint()}<p>${p.level === 1 ? 'Mọi loại mồi đều chỉ câu được cá Thường. Dùng Mồi Cơm để tiết kiệm.' : 'Tỷ lệ theo cấp cần hiện tại. Mồi không mở được bậc cá đang khóa.'}</p>
+    `${rodHint()}<p>${p.level === 1 ? 'Mọi loại mồi đều chỉ câu được cá Thường. Dùng Mồi Cơm để tiết kiệm.' : 'Tỷ lệ cơ sở theo cấp cần. Cá ở gần dễ đớp hơn. Ném sát quá sẽ làm cá hoảng.'}</p>
  <div class="grid">${baits
    .map(
      (b, i) =>
@@ -1020,8 +1020,10 @@ const pollTimer = setInterval(() => {
   if (queued) return;
   // Leave headroom for a slow response within the 2500 ms seat lease.
   const quiet = r.capacity === 1 || (r.size > 1 && peers.count() === r.size - 1);
+  const approaching = me.phase === 'WAITING' && me.track &&
+    me.track.start + me.track.duration - clock() > 1500;
   const delay = r.watch ? 1200 : held ? 150 : me.phase === 'IDLE' ? (quiet ? 1250 : 650)
-    : me.phase === 'REELING' ? 120 : 190;
+    : approaching ? 600 : me.phase === 'REELING' ? 120 : 190;
   if (Date.now() - lastPoll < delay) return;
   if (held) control(true);
   else safe(() => send('poll'));

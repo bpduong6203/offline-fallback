@@ -1,7 +1,8 @@
 import { drawRod } from './rod-art.js';
 import { fish, skins, species, signals } from './catalog.js';
 import { fishModels } from './fish-models.js';
-import { getAtlas, portrait, pondFish, pondFishId, swimPond } from './pond-art.js';
+import { getAtlas, portrait, pondFish } from './pond-art.js';
+import { lane, lakeWidth, approach, position, clamp01 } from './school.js';
 const pi = Math.PI,
   sin = Math.sin,
   cos = Math.cos;
@@ -256,22 +257,23 @@ function angler(m, x, y, scale, target, t, now, own, reduced, pondSpecies) {
   const fy = tipY + (target[1] - tipY) * arc - 240 * arc * (1 - arc) + strain * 6 * cos(elapsed * 7);
   const floatY = fy + (bite ? 8 : m.bob ? 5 : 0) + sin(t * 3) * 2;
   if (active) {
-    if (pondSpecies && arc === 1) {
-      // Keep the species hidden until landing. Anchor the mouth to the line,
-      // then rotate the whole body around that point as the fish struggles.
-      const approach = reduced || hooked ? 0 : Math.max(0, 1 - elapsed / 1.55);
-      const gap = hooked ? 0 : m.bob ? 2 : 7 + 85 * approach ** 2 + 6 * sin(3 * elapsed);
-      const facing = (target[0] > sceneWidth / 2 ? 0 : pi)
-        + 0.24 * sin(elapsed * 2.4) + strain * 0.47 * sin(elapsed * 8);
-      const fishScale = (own ? 1.14 : 0.86) * (1 - 0.35 * approach);
-      const distance = 27 * fishModels[pondSpecies].length * fishScale + gap;
-      const fishX = fx - cos(facing) * distance;
-      const fishY = floatY - sin(facing) * distance;
-      ctx.save();
-      ctx.globalAlpha = (hooked ? 0.96 : 0.73) * (1 - approach);
+    if (pondSpecies && arc === 1 && (!m.track || now >= m.track.start)) {
+      const track = m.track;
+      const ratio = sceneWidth / lakeWidth;
+      const path = track && approach(track, now);
+      const u = path?.u ?? 1;
+      const side = track?.side ?? 1;
+      const align = clamp01((u - 0.5) * 2);
+      const delta = track ? Math.atan2(target[1] - track.from.y,
+        Math.max(1, Math.abs(target[0] - track.from.x * ratio))) : 0;
+      const facing = (side > 0 ? 0 : pi) + side * delta * (1 - align)
+        + 0.09 * sin(elapsed * 2.4) + strain * 0.47 * sin(elapsed * 8);
+      const fishScale = track ? schoolScale(sceneWidth, track.slot) : 1.1;
+      const distance = 39 * fishScale + (hooked ? 0 : 4 + 2 * sin(elapsed * 4));
+      const fishX = (path?.x ?? 0) * ratio * (1 - align) + (fx - cos(facing) * distance) * align;
+      const fishY = (path?.y ?? 0) * (1 - align) + (floatY - sin(facing) * distance) * align;
       pondFish(ctx, fishX, fishY, facing, fishScale, pondSpecies,
-        elapsed * (hooked ? 1.8 : 1), reduced ? 0 : 0.75 + strain, 0, true, true);
-      ctx.restore();
+        elapsed * (hooked ? 1.8 : 1), reduced ? 0 : 0.65 + strain);
       if (strain) {
         const wakeX = fishX - 28 * fishScale * cos(facing);
         const wakeY = fishY - 28 * fishScale * sin(facing);
@@ -373,21 +375,34 @@ export function dimensions(canvas) {
   }
   return sizes.get(canvas);
 }
-function lane(w, people, me, k) {
-  const ordered = people.filter((x) => x.key !== me);
-  ordered.splice(
-    Math.floor(people.length / 2),
-    0,
-    people.find((x) => x.key === me),
-  );
-  const i = ordered.findIndex((x) => x.key === k),
-    size = w / (people.length % 2 ? people.length : people.length + 1);
-  return { x: w / 2 + size * (i - Math.floor(people.length / 2)), size };
+function schoolScale(w, slot) {
+  return Math.min(1.1, w / 665) * (0.85 + (slot % 3) * 0.11);
+}
+function drawSchool(room, w, now, reduced) {
+  const ratio = w / lakeWidth;
+  for (const member of room.school ?? []) {
+    const player = room.people.find(p => p.track?.slot === member.slot);
+    if (player && now >= player.track.start) continue;
+    if (member.enter && now < member.enter) continue;
+    const pos = position(member, now), next = position(member, now + 65);
+    const dx = (next.x - pos.x) * ratio, dy = next.y - pos.y;
+    const speed = Math.hypot(dx, dy) / 0.065;
+    const effort = reduced ? 0 : Math.min(1.55, 0.43 + speed / 90);
+    const scale = schoolScale(w, member.slot);
+    const t = reduced ? 0 : now / 1000 + member.slot;
+    if (speed > 110 && !reduced) {
+      for (let i = 1; i <= 3; i++) {
+        const trail = position(member, now - 75 * i);
+        ring(trail.x * ratio, trail.y, i * 5, '#e2fffd66', 1.1);
+      }
+    }
+    pondFish(ctx, pos.x * ratio, pos.y, Math.atan2(dy, dx), scale, member.id, t, effort);
+  }
 }
 export function pointAt(canvas, room, e) {
   const { w } = dimensions(canvas),
     box = canvas.getBoundingClientRect(),
-    { x, size } = lane(w, room.people, room.me, room.me);
+    { x, size } = lane(w, room.people, room.me);
   const u = (((e.clientX - box.left) / box.width) * w - x) / size + 0.5,
     v = ((e.clientY - box.top) / box.height - 0.3) / 0.29;
   if (u >= 0.07 && u <= 0.93 && v >= 0 && v <= 1) return [(u - 0.07) / 0.86, v];
@@ -418,7 +433,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       const y = h * (0.25 + (i * 0.241) % 0.48);
       oval('#ecffff55', x, y, 4 + 3 * sin(t * 1.7 + i), 0.8);
     }
-    swimPond(ctx, w, h, t, null, room.zone, settings.reduced);
+    drawSchool(room, w, now, settings.reduced);
     const light = task?.done ? 4 : task && now < task.end ? Math.min(3, Math.floor((4 * task.progress) / task.goal)) : 0;
     if (light) {
       const glow = ctx.createRadialGradient(w / 2, h * 0.77, 5, w / 2, h * 0.77, 80 + light * 29);
@@ -445,17 +460,10 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
     creature(6, w * 0.57, 234 + sin(t * 2) * 6, 1.62, -0.54, 0, t);
     return;
   }
-  if (room.event)
-    for (let i = 0; i < 8; i++) {
-      const u = (t * 40 + i * 33) % w,
-        v = h * 0.42 + sin(i * 3 + t) * 24;
-      oval('#123a7350', u, v, 19, 6);
-      line('#123a7350', 4, u - 12, v, u - 26, v + 4 * sin(i + 6 * t));
-    }
   dock(w, h);
-  for (const [seat, player] of room.people.entries()) {
+  for (const player of room.people) {
     const m = peers ? peers.display(player, now) : player;
-    const { x, size } = lane(w, room.people, room.me, m.key);
+    const { x, size } = lane(w, room.people, m.key);
     const own = m.key === room.me;
     if (own && m.phase === 'IDLE' && !preview) {
       ctx.strokeStyle = '#ffffff8c';
@@ -465,7 +473,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       ctx.setLineDash([]);
     }
     const [u, v] = m.phase === 'IDLE' ? point : m.point;
-    const target = [x + (u - 0.5) * 0.86 * size, h * (0.3 + v * 0.29)];
+    const target = m.landing ? [m.landing[0] * w / lakeWidth, m.landing[1]] : [x + (u - 0.5) * 0.86 * size, h * (0.3 + v * 0.29)];
     angler(
       m,
       x,
@@ -476,7 +484,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       now,
       own,
       settings.reduced || (!own && !settings.others),
-      preview ? 'F07' : own || settings.others ? pondFishId(room.zone, seat + Math.floor((m.water || 0) / 1000)) : undefined,
+      preview ? 'F07' : room.school?.[m.track?.slot]?.id,
     );
     if (!own && m.phase === 'REELING') {
       rect('#063b50', x - 32, h * 0.67, 64, 19, 9);
