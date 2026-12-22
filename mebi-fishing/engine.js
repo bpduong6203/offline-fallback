@@ -59,7 +59,7 @@ export function hook(a, now) {
     a.phase = 'REELING';
     a.hooked = now;
     a.ready = a.last = now + (a.tutorial ? 2000 : a.reelVersion === 2 ? 800 : 200);
-    const height = reelBandHeight(a.rod.height, a.reelVersion);
+    const height = reelBandHeight(a.rod.height, a.reelVersion, a.fish.rank);
     a.reel = startReel(a.fish.id, a.fish.rank, height, a.motionSeed, reelHz(a.reelVersion), a.reelVersion);
     return;
   }

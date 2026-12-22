@@ -135,5 +135,5 @@ const profiles = {
 
 export const fishModels = Object.fromEntries(designs.map(([id, profile, base, accent, markings]) => {
   const [length, depth, brow, taper, tail, fin, feature] = profiles[profile];
-  return [id, { length, depth, brow, taper, tail, fin, feature, base, accent, markings }];
+  return [id, { profile, length, depth, brow, taper, tail, fin, feature, base, accent, markings }];
 }));

@@ -189,7 +189,7 @@ export const weight = (g) =>
 export const total = (p) => p.stock.reduce((sum, x) => sum + x, 0);
 export const signals = ['👏', '🎉', '❤️', '👋', '🐟'];
 export const fails = {
-  lostTrack: 'Cá thoát rồi! Thử nhấp nhẹ để giữ vùng xanh ngang cá.',
+  lostTrack: 'Cá thoát rồi! Thử nhấp nhẹ để giữ mốc trong khung vàng.',
   early: 'Thu cần sớm. Chờ phao chìm rồi giật nhé!',
   late: 'Cá nhả mồi. Giật ngay khi thấy tín hiệu!',
   broken: 'Đứt dây! Thả nút kéo khi độ căng gần 80.',

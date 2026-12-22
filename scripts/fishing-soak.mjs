@@ -28,7 +28,7 @@ export async function soak({ cdp, evaluate, until, wait }) {
         Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
       );
       await evaluate("window.dispatchEvent(new Event('blur'))");
-      assert.equal(await evaluate("document.querySelector('#action').textContent"), 'Giữ để nâng');
+      assert.equal(await evaluate("document.querySelector('#action').textContent"), 'Giữ sang phải');
     }
     await key('Space', 'keyUp');
     await evaluate("document.querySelector('[data-op=cancel]').click()");

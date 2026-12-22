@@ -19,7 +19,9 @@ export async function buildFishing() {
     entryPoints: [fileURLToPath(new URL('mebi-fishing/main.js', root))],
     define: { FISHING_LAKE_WORKER: JSON.stringify(worker.outputFiles[0].text) },
   });
-  const style = await readFile(new URL('mebi-fishing/style.css', root), 'utf8');
+  const lake = await readFile(new URL('mebi-fishing/lotus-lake.jpg', root), 'base64');
+  const style = (await readFile(new URL('mebi-fishing/style.css', root), 'utf8'))
+    .replace('lotus-lake.jpg', 'data:image/jpeg;base64,' + lake);
   const html = (await readFile(new URL('mebi-fishing/index.html', root), 'utf8'))
     .replace('/* STYLE */', () => style)
     .replace('/* SCRIPT */', () => bundle.outputFiles[0].text.replaceAll('</script', '<\\/script'));

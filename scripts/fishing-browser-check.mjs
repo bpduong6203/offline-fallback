@@ -142,7 +142,7 @@ try {
           assert(
             await evaluate(`['#column','.glass','.gauge','#action'].every(sel=>{
           const r=document.querySelector(sel).getBoundingClientRect();
-          return r.height>=56 && r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth
+          return (sel==='#action' ? r.height>=56 : r.width>=(sel==='.gauge'?36:200) && r.height>0) && r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth
         })`),
             'column ' + width,
           );
@@ -178,7 +178,7 @@ try {
     await until("document.querySelector('#action').textContent==='GIẬT!'", 'bite');
     const space = (type) => cdp('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space' });
     await space('keyDown');
-    await until("document.querySelector('#action').textContent==='Giữ để nâng'", 'hook');
+    await until("document.querySelector('#action').textContent==='Giữ sang phải'", 'hook');
     await space('keyUp');
     await layouts('reel');
     // Force older polls to arrive after input acknowledgements during the solo reel.
@@ -204,11 +204,11 @@ try {
     const pos = { x: 18, y: 110 };
     assert.equal(await evaluate('document.elementFromPoint(18,110).id'), 'water');
     await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pos] });
-    assert.equal(await action(), 'Nhả để hạ');
+    assert.equal(await action(), 'Nhả về trái');
     await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await until("document.querySelector('#action').textContent==='Giữ để nâng'", 'touch release');
+    await until("document.querySelector('#action').textContent==='Giữ sang phải'", 'touch release');
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...pos, button: 'left', clickCount: 1 });
-    await until("document.querySelector('#action').textContent==='Nhả để hạ'", 'mouse');
+    await until("document.querySelector('#action').textContent==='Nhả về trái'", 'mouse');
     await cdp('Input.dispatchMouseEvent', {
       type: 'mouseReleased',
       x: 1,
@@ -216,7 +216,7 @@ try {
       button: 'left',
       clickCount: 1,
     });
-    assert.equal(await action(), 'Giữ để nâng');
+    assert.equal(await action(), 'Giữ sang phải');
     // Drive only visible controls using the observed band and fish centres.
     await evaluate(`(()=>{
       const band=document.querySelector('.band'), frames=[], delays=[];
@@ -252,9 +252,9 @@ try {
       const view = await evaluate(`(()=>{const c=document.querySelector('#column');
         if(c.hidden)return null;
         const glass=c.querySelector('.glass').getBoundingClientRect();
-        return ['.band','svg'].map(k=>{
+        return ['.band','.swimmer i'].map(k=>{
           const rect=c.querySelector(k).getBoundingClientRect();
-          return 1-(rect.top+rect.height/2-glass.top)/glass.height;
+          return (rect.left+rect.width/2-glass.left)/glass.width;
         })})()`);
       if (!view) break;
       const now = Date.now(),
@@ -431,7 +431,7 @@ try {
       assert(await run("document.querySelectorAll('#column:not([hidden])').length===1"));
     await evaluate("window.activeReelColumn = document.querySelector('#column')");
     await space('keyDown');
-    await until("document.querySelector('#action').textContent==='Nhả để hạ'", 'multiplayer hold');
+    await until("document.querySelector('#action').textContent==='Nhả về trái'", 'multiplayer hold');
     const departing = guests[0].other;
     await departing("document.querySelector('[data-op=leave]').click()");
     await departing("document.querySelector('[data-op=exit]').click()");
@@ -441,9 +441,9 @@ try {
     }
     assert(await departing("!document.querySelector('.room')"));
     assert(await evaluate("window.activeReelColumn === document.querySelector('#column:not([hidden])')"));
-    assert.equal(await action(), 'Nhả để hạ');
+    assert.equal(await action(), 'Nhả về trái');
     await space('keyUp');
-    await until("document.querySelector('#action').textContent==='Giữ để nâng'", 'multiplayer release');
+    await until("document.querySelector('#action').textContent==='Giữ sang phải'", 'multiplayer release');
     for (const guest of guests)
       await call('Target.disposeBrowserContext', { browserContextId: guest.browserContextId });
     browser.close();

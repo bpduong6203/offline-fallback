@@ -5,6 +5,10 @@ const localFish = Array.from({ length: 6 }, (_, zone) =>
   fish.filter((species) => species.zone === zone && species.rank < 3).map((species) => species.id),
 );
 
+const underwaterModels = Object.fromEntries(Object.entries(fishModels).map(([id, model]) =>
+  [id, { ...model, base: '#144663', accent: '#74d8d2', feature: null, markings: 'lateral' }],
+));
+
 const tau = Math.PI * 2;
 const tails = {
   fork: 'M5 0 Q-5 -4 -21 -11 L-14 0 L-21 11 Q-5 4 5 0Z',
@@ -80,40 +84,140 @@ function markings(ctx, motif, accent) {
       ellipse(ctx, 8, 5, 9, 6, accent);
       ellipse(ctx, 21, -5, 5, 4, accent);
       break;
+    case 'scales':
+      break;
+    case 'stars':
+    case 'lanterns':
+    case 'petals':
+      for (let i = 0; i < 7; i++) {
+        ctx.save();
+        ctx.translate(9 - i * 4.8, Math.sin(i * 2.4) * 4);
+        ctx.rotate(i * 0.7);
+        if (motif === 'petals') {
+          fillShape(ctx, 'M0 0 Q-5 -1 -3 -5 Q1 -4 0 0 M0 0 Q4 -3 4 1 Q2 4 0 0', accent);
+        } else if (motif === 'stars') {
+          fillShape(ctx, 'M0 -3 L.7 -.7 3 0 .7 .7 0 3 -.7 .7 -3 0 -.7 -.7Z', accent);
+        } else ellipse(ctx, 0, 0, 2.5, 2.5, accent + '66');
+        ellipse(ctx, 0, 0, 0.95, 0.95, '#ffffd7');
+        ctx.restore();
+      }
+      break;
     default: {
-      const layered = ['scales', 'speckles', 'stars', 'lanterns'].includes(motif);
-      const radius = motif === 'mottle' ? 3.8 : motif === 'petals' ? 3 : motif === 'speckles' ? 1 : 2;
+      const layered = motif === 'speckles';
+      const radius = motif === 'mottle' ? 3.8 : motif === 'speckles' ? 1 : 2;
       for (let i = 0; i < (layered ? 12 : 7); i++) {
         const x = 15 - i * (layered ? 3 : 5);
         const y = (i % 2 ? 1 : -1) * (3 + (i % 3) * 1.4);
         ellipse(ctx, x, y, motif === 'plates' ? 3.8 : radius,
-          motif === 'petals' ? 4.3 : motif === 'scales' ? 1 : radius, accent);
+          radius, accent);
       }
     }
   }
 }
 
+function gradient(ctx, x1, y1, x2, y2, ...colors) {
+  const paint = ctx.createLinearGradient(x1, y1, x2, y2);
+  colors.forEach((color, i) => paint.addColorStop(i / (colors.length - 1), color));
+  return paint;
+}
+
+function stroke(ctx, path, color, width) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke(path);
+}
+
+const ribs = new Map();
+function membrane(ctx, shape, base, accent, tail = false) {
+  const paint = tail
+    ? gradient(ctx, 1, 0, -26, 0, base, accent, accent + 'a8', '#fff8ceee')
+    : gradient(ctx, 0, 3, 0, 20, base, accent, accent + 'bb', '#fffadcdd');
+  fillShape(ctx, shape, paint);
+  const outline = paths.get(shape);
+  stroke(ctx, outline, '#0b253c99', 0.65);
+  ctx.save();
+  ctx.clip(outline);
+  if (!ribs.has(shape)) {
+    const fan = new Path2D();
+    for (let i = -8; i <= 8; i++) {
+      fan.moveTo(tail ? 2 : 10, tail ? 0 : 3);
+      if (tail) fan.quadraticCurveTo(-10, i * 0.8, -35, i * 3.6);
+      else fan.quadraticCurveTo(i * 2, 12, i * 5 - 14, 26);
+    }
+    ribs.set(shape, fan);
+  }
+  stroke(ctx, ribs.get(shape), '#32193950', 0.8);
+  stroke(ctx, ribs.get(shape), '#fff6cda8', 0.34);
+  stroke(ctx, outline, '#fffad47d', 1.45);
+  ctx.restore();
+}
+
+// Draw the scale lattice in two passes, including on the worker.
+let lattice;
+function scales(ctx, accent) {
+  if (!lattice) {
+    lattice = new Path2D();
+    for (let row = -4; row <= 4; row++) {
+      for (let i = 0; i < 9; i++) {
+        const x = 11 - i * 3.8 - (row % 2) * 1.9;
+        const y = row * 2.5;
+        lattice.moveTo(x, y - 2.4);
+        lattice.quadraticCurveTo(x - 4, y, x, y + 2.4);
+      }
+    }
+  }
+  stroke(ctx, lattice, '#0a192e66', 0.54);
+  ctx.translate(0.35, 0.34);
+  stroke(ctx, lattice, accent + 'a6', 0.4);
+}
+
+const cheek = 'M11 -8 Q6 -2 11 7 Q18 10 26 2 L27 0 Q22 -9 11 -8Z';
+const gill = 'M12 -7 Q4 -1 12 7 Q8 1 12 -7Z';
+const feather = 'M9 1 C5 3 -2 5 -11 14 Q-3 15 3 12 Q9 9 9 1Z';
+const barb = 'M15 -5 Q19 -12 11 -16 L17 -14 L16 -20 Q25 -14 20 -5Z';
 function face(ctx, model, accent, top) {
   const feature = model.feature;
-  const eyeX = feature === 'hammer' ? 28 : 17;
-  const eyeY = feature === 'hammer' ? 8 : 5;
-  const eyeSize = feature === 'bigEyes' ? 3.8 : 2.6;
+  const eyeX = feature === 'hammer' ? 28 : 17.8;
+  const eyeY = feature === 'hammer' ? 8 : top ? 6.2 : 3.1;
+  const eyeSize = feature === 'bigEyes' ? 3.85 : top ? 2.05 : 2.85;
+  ctx.save();
+  ctx.scale(1, Math.min(1.13, model.brow + 0.14));
+  fillShape(ctx, cheek, gradient(ctx, 18, -8, 18, 9, model.base, accent + '85', '#ffedb898'));
+  fillShape(ctx, gill, '#091d39c9');
+  ctx.translate(0.8, 0);
+  fillShape(ctx, gill, '#fffad4aa');
+  ctx.restore();
+  if (headShapes[feature]) fillShape(ctx, headShapes[feature], model.base);
+  if (feature === 'horns') fillShape(ctx, barb, gradient(ctx, 12, -20, 16, -6, '#fff5b0', accent, model.base));
   for (const side of top ? [-1, 1] : [-1]) {
-    ellipse(ctx, eyeX, eyeY * side, eyeSize, eyeSize * 0.90, '#f4daa3');
-    ellipse(ctx, eyeX + 0.6, eyeY * side, eyeSize * 0.55, eyeSize * 0.64, '#111b2b');
-    ellipse(ctx, eyeX + 1, eyeY * side - 0.65, 0.7, 0.7, '#fff9e9');
+    ctx.save();
+    ctx.translate(eyeX, eyeY * side);
+    ctx.scale(eyeSize, eyeSize);
+    ellipse(ctx, 0, 0, 1.18, 1.16, '#091b2e');
+    ellipse(ctx, 0, 0, 1, 1, gradient(ctx, 0, -1, 0, 1, '#fffaca', accent, '#e38a32'));
+    ellipse(ctx, 0.13, 0, 0.65, 0.78, '#061326');
+    ellipse(ctx, 0.34, -0.37, 0.26, 0.26, '#fff');
+    ellipse(ctx, -0.32, 0.36, 0.11, 0.11, '#d3ffff');
+    ctx.restore();
     if (['whiskers', 'feelers', 'horns'].includes(feature)) {
       ctx.beginPath();
-      ctx.moveTo(19, 4 * side);
-      ctx.quadraticCurveTo(31, 5 * side, (feature === 'horns' ? 30 : 36), 12 * side);
+      ctx.moveTo(24, side);
+      ctx.bezierCurveTo(43, side * 3, 28, side * 18, 18, side * 14);
       ctx.strokeStyle = accent;
-      ctx.lineWidth = feature === 'horns' ? 2.7 : 1;
+      ctx.lineWidth = 0.88;
       ctx.stroke();
     }
   }
-  if (feature === 'lure') ellipse(ctx, 36, -13, 3.4, 2.7, accent);
+  if (!top) {
+    fillShape(ctx, 'M20 1 Q25 3 28 0 Q27 5 20 1', '#2d192a');
+    fillShape(ctx, 'M22 3 Q26 4 27 2 Q27 5 22 3', '#fff4c6');
+  }
+  if (feature === 'lure') {
+    ellipse(ctx, 36, -13, 5, 5, accent + '44');
+    ellipse(ctx, 36, -13, 3, 3, accent);
+    ellipse(ctx, 36, -14, 1.4, 1.4, '#fffde4');
+  }
 }
-
 const headShapes = {
   bill: 'M21 -3 L45 -1 L23 2Z',
   snout: 'M20 -4 L37 -1 L22 3Z',
@@ -125,8 +229,8 @@ const headShapes = {
   lure: 'M12 -6 Q23 -27 36 -14 L37 -11 Q24 -23 16 -6Z',
 };
 
-export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0, top = true) {
-  const model = fishModels[id];
+export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0, top = true, submerged = false) {
+  const model = submerged ? underwaterModels[id] : fishModels[id];
   const accent = shine === 6 ? '#9865d8' : shine ? shines[shine].color : model.accent;
   const speed = model.tail === 'ribbon' || model.tail === 'whip' ? 5.5 : 7;
   const hips = Math.sin(time * speed) * 3 * energy;
@@ -142,27 +246,29 @@ export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0
   ctx.save();
   ctx.translate(-26, tail);
   ctx.rotate((tail - hips) * -0.052);
-  fillShape(ctx, tails[model.tail], accent);
+  membrane(ctx, tails[model.tail], model.base, accent, true);
   ctx.restore();
 
   for (const side of top ? [-1, 1] : [-1]) {
     ctx.save();
     ctx.scale(1, side);
     ctx.rotate(finAngle);
-    ctx.globalAlpha *= 0.82;
-    fillShape(ctx, fins[model.fin], accent);
+    membrane(ctx, fins[model.fin], model.base, accent);
     ctx.restore();
   }
 
+  if (!top && model.fin !== 'ray') {
+    membrane(ctx, 'M-2 5 Q-8 17 -22 16 L-16 4Z', model.base, accent);
+  }
   const brow = model.brow * 14;
   const taper = model.taper * 8;
-  const scales = ctx.createLinearGradient(0, -14, 0, 14);
+  const bodyPaint = ctx.createLinearGradient(0, -14, 0, 14);
   const colors = shine === 5
     ? ['#633d91', '#468dba', '#4ab9a4', '#e8ce6d', '#e77d9c']
     : shine === 6
       ? ['#18112e', '#331d50', '#472465', '#9865d8']
-      : ['#182839', model.base, model.base, accent];
-  colors.forEach((color, i) => scales.addColorStop(i / (colors.length - 1), color));
+      : ['#0b2239', model.base, accent, model.base, '#ffefce'];
+  colors.forEach((color, i) => bodyPaint.addColorStop(i / (colors.length - 1), color));
   ctx.beginPath();
   ctx.moveTo(27, 0);
   ctx.bezierCurveTo(28, -brow, -2, -14, -15, hips - taper);
@@ -170,23 +276,43 @@ export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0
   ctx.lineTo(-28, tail + 2);
   ctx.quadraticCurveTo(-23, tail + 2, -15, hips + taper);
   ctx.bezierCurveTo(-2, top ? 14 : 16, 28, brow * 0.83, 27, 0);
-  ctx.fillStyle = scales;
+  ctx.fillStyle = bodyPaint;
   ctx.fill();
 
   ctx.save();
-  ctx.clip();
-  ctx.globalAlpha *= 0.8;
-  markings(ctx, model.markings, accent);
-  ctx.beginPath();
-  ctx.moveTo(-16, hips - 3);
-  ctx.quadraticCurveTo(2, -9, 13, -7);
-  ctx.strokeStyle = '#fff7e441';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#0c253ca8';
+  ctx.lineWidth = 0.9;
   ctx.stroke();
+  ctx.clip();
+  ctx.globalAlpha *= 0.86;
+  markings(ctx, model.markings, accent);
+  if (!['shark', 'hammer', 'catfish', 'eel', 'ray', 'loach'].includes(model.profile)) {
+    ctx.save();
+    scales(ctx, accent);
+    ctx.restore();
+  }
+  const sheen = gradient(ctx, 0, -11, 0, 11, '#071d344a', '#fffbc573', '#ffffff00', '#08133355', '#fff3bdab');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(-30, -18, 60, 36);
+  fillShape(ctx, 'M-18 -3 Q-4 -10 11 -7 Q-1 -7 -18 -3', '#fffbd9a8');
   ctx.restore();
-  const head = headShapes[model.feature];
-  if (head) fillShape(ctx, head, model.base);
+  if (!top && model.fin !== 'ray') {
+    ctx.save();
+    ctx.rotate(finAngle * 0.5);
+    membrane(ctx, feather, model.base, accent);
+    ctx.restore();
+  }
   face(ctx, model, accent, top);
+  if (shine) {
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.translate(i * 14 - 29, (i % 2 ? -1 : 1) * (12 + i));
+      const pulse = 0.9 + 0.35 * Math.sin(time * 4 + i * 7);
+      ctx.scale(pulse, pulse);
+      fillShape(ctx, 'M0 -5 Q0 -1 4 0 Q0 1 0 5 Q0 1 -4 0 Q0 -1 0 -5', '#fffbd8');
+      ctx.restore();
+    }
+  }
   ctx.restore();
 }
 
@@ -245,13 +371,15 @@ export function swimPond(ctx, w, h, time, exhibits, zone = 0, reduced = false) {
   for (let i = 0; i < count; i++) {
     const phase = (i * 2.399 + time * (0.32 + i * 0.017));
     const rx = w * (0.19 + (i % 3) * 0.062);
-    const ry = h * (0.17 + (i % 2) * 0.09);
+    const ry = h * (exhibits ? 0.13 + (i % 2) * 0.05 : 0.17 + (i % 2) * 0.09);
     const x = w / 2 + Math.cos(phase) * rx;
-    const y = h * (exhibits ? 0.49 : 0.40) + Math.sin(phase) * ry;
-    const scale = Math.min(w / 420, h / 230, 1.25) * (0.7 + (i % 3) * 0.17);
+    const y = h * (exhibits ? 0.49 : 0.485) + Math.sin(phase) * ry;
+    const scale = exhibits
+      ? 1.25 + 0.08 * (i % 3)
+      : Math.min(w / 420, h / 230, 1.25) * (0.76 + (i % 3) * 0.17);
     const exhibit = exhibits?.[i];
     ctx.save();
-    ctx.globalAlpha = exhibits ? 1 : 0.58 + (i % 3) * 0.12;
+    ctx.globalAlpha = exhibits ? 1 : 0.76 + (i % 3) * 0.10;
     pondFish(ctx, x, y, Math.atan2(Math.cos(phase) * ry, -Math.sin(phase) * rx), scale,
       exhibit?.id ?? pondFishId(zone, i), time + i, reduced ? 0 : 1, exhibit?.shine);
     ctx.restore();

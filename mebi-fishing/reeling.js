@@ -23,6 +23,12 @@ export const motion = [
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export const contains = (s) => Math.abs(s.f - s.y) <= s.H / 2 + 0.000001 + Number.EPSILON;
 export function acceleration(s, held) {
+  if (s.version >= 8) {
+    const direction = held ? 1 : -1;
+    // Brake quickly on a reversal, then ease into motion inside the catch zone.
+    if (direction * s.v < 0) return direction * 12;
+    return direction * (contains(s) ? 2.4 : 4.8);
+  }
   return (held ? 1 : -1) * reelConfig.acceleration * (contains(s) ? reelConfig.insideMultiplier : 1);
 }
 export function lift(s, held) {
@@ -34,10 +40,10 @@ export function lift(s, held) {
     const low = s.H / 2, high = 1 - low;
     if (s.y <= low && s.v < 0) {
       s.y = low;
-      s.v = s.v < -minimumBounceVelocity ? -s.v * bottomBounce : 0;
+      s.v = s.version < 8 && s.v < -minimumBounceVelocity ? -s.v * bottomBounce : 0;
     } else if (s.y >= high && s.v > 0) {
       s.y = high;
-      s.v = s.v > minimumBounceVelocity ? -s.v * topBounce : 0;
+      s.v = s.version < 8 && s.v > minimumBounceVelocity ? -s.v * topBounce : 0;
     }
     return;
   }

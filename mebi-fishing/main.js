@@ -29,7 +29,7 @@ import { createReelInput } from './reel-input.js';
 import { createPeers } from './peers.js';
 import { metrics } from './debug.js';
 import { mountReelLab } from './reel-lab.js';
-import { reelBandHeight } from './reel-config.js';
+import { reelBandHeight, reelConfig } from './reel-config.js';
 const lifetime = new AbortController();
 const listen = (target, name, handler) => target.addEventListener(name, handler, { signal: lifetime.signal });
 const reelInput = createReelInput(press, (active, cancel) => {
@@ -407,16 +407,11 @@ function update() {
   put(
     '#guide',
     guide
-      ? `<span>① Chọn điểm thả　② Chờ phao chìm rồi giật　③ Giữ để nâng · Nhả để hạ · Giữ cá trong vùng xanh</span>${btn('skip', 'Bỏ qua')}`
+      ? `<span>① Chọn điểm thả　② Chờ phao chìm rồi giật　③ Giữ sang phải · Nhả về trái · Giữ mốc trong khung vàng</span>${btn('skip', 'Bỏ qua')}`
       : '',
   );
   $('.room').classList.toggle('reeling', active);
   $('#column').hidden = !active;
-  if (active) {
-    const lanes = r.size % 2 ? r.size : r.size + 1;
-    const pos = 50 + ((me.point[0] - 0.5) * 86) / lanes;
-    $('#column').style.setProperty('--anchor', pos + (pos > 50 ? -17 : 17) + '%');
-  }
   $('#meters').hidden = !reel;
   if (reel) {
     put('#tLabel', 'Độ căng · ' + Math.round(me.t));
@@ -454,9 +449,7 @@ function update() {
       : bite
         ? 'GIẬT!'
         : active
-          ? held
-            ? 'Nhả để hạ'
-            : 'Giữ để nâng'
+          ? reelLabel()
           : reel
             ? held
               ? 'Đang kéo…'
@@ -486,8 +479,8 @@ function update() {
           ? 'Chọn điểm thả trong làn · Chạm hoặc nhấn Space'
           : active
             ? p.settings.tap
-              ? 'Chạm bất kỳ đâu để đổi hướng · Giữ cá trong vùng xanh'
-              : 'Nhấn giữ bất kỳ đâu để nâng · Nhả để hạ'
+              ? 'Chạm bất kỳ đâu để đổi hướng · Giữ mốc trong khung vàng'
+              : 'Giữ sang phải · Nhả về trái · Giữ mốc trong khung vàng'
             : reel
               ? 'Giữ để kéo, nhả để giảm độ căng'
               : '',
@@ -539,6 +532,10 @@ function flushReel(heartbeat = false) {
     }
   });
 }
+function reelLabel() {
+  if (p.settings.tap) return held ? 'Chạm về trái' : 'Chạm sang phải';
+  return held ? 'Nhả về trái' : 'Giữ sang phải';
+}
 function control(value) {
   if (stage !== 'room' || r.watch || me.phase !== 'REELING') return;
   const changed = held !== value;
@@ -547,14 +544,14 @@ function control(value) {
   if (me.reelSnapshot?.version >= 4) {
     if (changed) {
       predictEdge(value, ++inputSeq, performance.now());
-      $('#action').textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
+      $('#action').textContent = reelLabel();
     }
     flushReel(!changed);
     return;
   }
   const seq = ++inputSeq;
   const edges = predictEdge(value, seq, performance.now(), changed);
-  if (changed && me.reelSnapshot) $('#action').textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
+  if (changed && me.reelSnapshot) $('#action').textContent = reelLabel();
   if (!me.reelSnapshot) return safe(() => send('input', { cast: me.castKey, seq, held: value }));
   const ready = me.reelSnapshot.ready;
   safe(() => send('input', { cast: me.castKey, ready, edges }));
@@ -650,8 +647,12 @@ function shop() {
     true,
   );
 }
-const spec = (x) =>
-  `<div><i style="--band:${reelBandHeight(x.height) * 100}%"></i>Cấp ${x.level} · Vùng bắt ${fmt(reelBandHeight(x.height) * 100)}%<br>Giật +${fmt(x.extra / 1000)}s<br><b>Câu đến bậc ${ranks[maxRank(x.level)]}</b></div>`;
+function spec(rod) {
+  const rank = maxRank(rod.level);
+  const width = (difficulty) => reelBandHeight(rod.height, reelConfig.version, difficulty) * 100;
+  const range = rank ? fmt(width(rank)) + '–' + fmt(width(0)) : fmt(width(0));
+  return `<div><i style="--band:${width(0)}%"></i>Cấp ${rod.level} · Vùng bắt ${range}%<br>Giật +${fmt(rod.extra / 1000)}s<br><b>Câu đến bậc ${ranks[rank]}</b></div>`;
+}
 function rodsPage() {
   const i = p.level;
   open(

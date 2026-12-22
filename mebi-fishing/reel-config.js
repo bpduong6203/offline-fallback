@@ -1,5 +1,5 @@
 export const reelConfig = Object.freeze({
-  version: 7,
+  version: 8,
   bandMultiplier: 0.7,
   fps: 60,
   acceleration: 1.6,
@@ -33,6 +33,9 @@ export const calmerFish = Object.freeze({
   v6SegmentMultiplier: 1.12,
 });
 
-export function reelBandHeight(height, version = reelConfig.version) {
+// Fixed additions preserve the same upgrade benefit at every difficulty.
+const widthBonus = [0.14, 0.105, 0.07, 0.035, 0];
+export function reelBandHeight(height, version = reelConfig.version, rank = 4) {
+  if (version >= 8) return height * reelConfig.bandMultiplier + widthBonus[rank];
   return version >= 5 ? height * reelConfig.bandMultiplier : height;
 }

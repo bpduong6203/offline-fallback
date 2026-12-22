@@ -10,7 +10,7 @@ import { initialReel } from './reeling.js';
 export function mountReelLab(app, mode) {
   const background = mode === 'plain' ? '' : '<canvas aria-hidden="true"></canvas>';
   app.innerHTML = `<section class="room reeling${mode === 'plain' ? ' reel-lab-plain' : ''}"><div class="scene">${background}${column}</div>
-    <div id="controls"><button id="action">Giữ để nâng</button><button id="restart">Thử lại</button></div>
+    <div id="controls"><button id="action">Giữ sang phải</button><button id="restart">Thử lại</button></div>
     <p id="status">Thử trên máy · Giữ chuột, chạm hoặc Space · F3 xem chỉ số</p></section>`;
   const room = app.querySelector('.room');
   const track = app.querySelector('#column');
@@ -23,14 +23,14 @@ export function mountReelLab(app, mode) {
   function input(value) {
     if (held === value) return;
     held = value;
-    action.textContent = held ? 'Nhả để hạ' : 'Giữ để nâng';
+    action.textContent = held ? 'Nhả về trái' : 'Giữ sang phải';
     predictEdge(held, ++seq);
   }
   const controls = createReelInput(() => input(true), (active) => { if (!active) input(false); });
   function reset() {
     controls.reset();
     start = performance.now();
-    const state = initialReel('F07', 3, reelBandHeight(0.24), 48271, reelConfig.fps, reelConfig.version);
+    const state = initialReel('F07', 3, reelBandHeight(0.24, reelConfig.version, 3), 48271, reelConfig.fps, reelConfig.version);
     syncReel(null);
     syncReel({ ...state, practice: mode, ready: 0, ackSeq: 0 }, 0, () => {}, start);
     const canvas = room.querySelector('canvas');

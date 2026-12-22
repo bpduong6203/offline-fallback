@@ -1,5 +1,6 @@
 import { fish, skins, species, signals } from './catalog.js';
-import { pondFish, pondFishId, pondWater, swimPond } from './pond-art.js';
+import { fishModels } from './fish-models.js';
+import { pondFish, pondFishId, swimPond } from './pond-art.js';
 const pi = Math.PI,
   sin = Math.sin,
   cos = Math.cos;
@@ -57,7 +58,13 @@ export function icon(id, shine = 0) {
     c.width = 380;
     c.height = 220;
     ctx = c.getContext('2d');
-    creature(species[id].i, 209, 110, 2.05, 0, shine);
+    const model = fishModels[id];
+    const back = { whip: 70, coil: 58, fan: 63, ribbon: 61, crescent: 55 }[model.tail] ?? 51;
+    const front = model.feature === 'bill' ? 46 : 42;
+    const height = model.fin === 'ray' ? 64 : model.tail === 'coil' ? 72 : 51;
+    const scale = Math.min(350 / ((front + back) * model.length), 198 / (height * model.depth));
+    const center = 190 + (back - front) * model.length * scale / 2;
+    pondFish(ctx, center, 110, 0, scale, id, 0, 0, shine, false);
     icons.set(key, c.toDataURL());
   }
   return icons.get(key);
@@ -227,33 +234,44 @@ function angler(m, x, y, scale, target, t, now, own, reduced, pondSpecies) {
   const pulling = phase === 'REELING';
   const force = pulling ? (m.held ? 0.75 : 0.25) + (m.dash ? 0.35 : 0) : 0;
   const sway = sin(t * 2) * 1.2;
-  const side = x > (ctx.canvas.width / ctx.getTransform().a) * 0.7 ? -1 : 1;
+  const sceneWidth = ctx.canvas.width / ctx.getTransform().a;
+  const side = x > sceneWidth * 0.7 ? -1 : 1;
   const hand = [x + side * 25 * scale, y - (37 + 15 * force + 18 * (1 - arc)) * scale];
   const angle = -0.75 - force * 0.57 - (1 - arc) * 1.5;
   const tipX = hand[0] + scale * (side * 78 * cos(angle) + (pulling ? m.direction * 7 : 0));
   const tipY = hand[1] + scale * (78 * sin(angle) + force * 15);
-  const fx = tipX + (target[0] - tipX) * arc,
-    fy = tipY + (target[1] - tipY) * arc - 240 * arc * (1 - arc);
-  const bite = phase === 'BITE',
-    floatY = fy + (bite ? 12 : m.bob ? 5 : 0) + sin(t * 3) * 2;
+  const bite = phase === 'BITE';
+  const elapsed = reduced ? 0 : Math.max(0, (now - (m.water ?? now)) / 1000);
+  const hooked = bite || pulling;
+  const strain = reduced || !hooked ? 0 : bite || m.dash ? 1 : m.held ? 0.45 : 0.75;
+  const fx = tipX + (target[0] - tipX) * arc + strain * (14 * sin(elapsed * 5) + 4 * sin(elapsed * 13));
+  const fy = tipY + (target[1] - tipY) * arc - 240 * arc * (1 - arc) + strain * 6 * cos(elapsed * 7);
+  const floatY = fy + (bite ? 8 : m.bob ? 5 : 0) + sin(t * 3) * 2;
   if (active) {
-    if (pondSpecies && arc === 1 && !reduced) {
-      const hooked = bite || pulling;
-      const thrash = bite || m.dash;
-      const orbit = t * (hooked ? 7 : 1.6);
-      const dx = cos(orbit) * (hooked ? 13 : 32);
-      const dy = sin(orbit) * (hooked ? 7 : 19);
-      const facing = hooked ? Math.atan2(dy, dx) : Math.atan2(-dy, -dx);
+    if (pondSpecies && arc === 1) {
+      // Keep the species hidden until landing. Anchor the mouth to the line,
+      // then rotate the whole body around that point as the fish struggles.
+      const approach = reduced || hooked ? 0 : Math.max(0, 1 - elapsed / 1.55);
+      const gap = hooked ? 0 : m.bob ? 2 : 7 + 85 * approach ** 2 + 6 * sin(3 * elapsed);
+      const facing = (target[0] > sceneWidth / 2 ? 0 : pi)
+        + 0.24 * sin(elapsed * 2.4) + strain * 0.47 * sin(elapsed * 8);
+      const fishScale = (own ? 1.14 : 0.86) * (1 - 0.35 * approach);
+      const distance = 27 * fishModels[pondSpecies].length * fishScale + gap;
+      const fishX = fx - cos(facing) * distance;
+      const fishY = floatY - sin(facing) * distance;
       ctx.save();
-      ctx.globalAlpha = hooked ? 0.97 : 0.65;
-      pondFish(ctx, fx + dx, fy + dy + (hooked ? 0 : 9), facing, hooked ? 0.70 : 0.58,
-        pondSpecies, t * (hooked ? 1.8 : 1), thrash ? 1.9 : 1);
+      ctx.globalAlpha = (hooked ? 0.96 : 0.73) * (1 - approach);
+      pondFish(ctx, fishX, fishY, facing, fishScale, pondSpecies,
+        elapsed * (hooked ? 1.8 : 1), reduced ? 0 : 0.75 + strain, 0, true, true);
       ctx.restore();
-    } else if (pulling && !reduced) {
-      move(fx + m.direction * 20, floatY + 8, m.direction === 1 ? 0.58 : -0.58);
-      oval('#0b385e77', 0, 0, 40, 13);
-      shape('#0b385e77', 'M-20 0L-54 -14L-53 12Z');
-      ctx.restore();
+      if (strain) {
+        const wakeX = fishX - 28 * fishScale * cos(facing);
+        const wakeY = fishY - 28 * fishScale * sin(facing);
+        for (let i = 0; i < 3; i++) {
+          const age = (elapsed * 1.7 + i / 3) % 1;
+          ring(wakeX, wakeY, 5 + 25 * age, 'rgba(221,255,252,' + (1 - age) * strain + ')', 1.6);
+        }
+      }
     }
     if (arc === 1) {
       for (let i = 0; i < 2; i++) {
@@ -400,7 +418,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
     canvas.width = Math.round(w * ratio);
     canvas.height = Math.round(h * ratio);
   }
-  ctx = canvas.getContext('2d', { alpha: false });
+  ctx = canvas.getContext('2d', { alpha: !!room && !preview });
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -408,7 +426,14 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
   const task = room?.task;
   const pond = !!room && !preview;
   if (pond) {
-    pondWater(ctx, w, h, t, room.zone);
+    ctx.clearRect(0, 0, canvas.width / ratio, canvas.height / ratio);
+    const tint = ['#00394d14', '#164b3855', '#48362655', '#0f75bf44', '#40206377', '#061041aa'];
+    rect(tint[room.zone], 0, 0, w, h);
+    for (let i = 0; i < 18; i++) {
+      const x = w * ((i * 0.618) % 1) + 8 * sin(t + i);
+      const y = h * (0.25 + (i * 0.241) % 0.48);
+      oval('#ecffff55', x, y, 4 + 3 * sin(t * 1.7 + i), 0.8);
+    }
     swimPond(ctx, w, h, t, null, room.zone, settings.reduced);
     const light = task?.done ? 4 : task && now < task.end ? Math.min(3, Math.floor((4 * task.progress) / task.goal)) : 0;
     if (light) {
@@ -467,7 +492,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       now,
       own,
       settings.reduced || (!own && !settings.others),
-      pond ? pondFishId(room.zone, seat) : undefined,
+      preview ? 'F07' : own || settings.others ? pondFishId(room.zone, seat + Math.floor((m.water || 0) / 1000)) : undefined,
     );
     if (!own && m.phase === 'REELING') {
       rect('#063b50', x - 32, h * 0.67, 64, 19, 9);
@@ -483,8 +508,8 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       const index = species[m.result.id].i;
       const lift = settings.reduced ? 0 : sin(f * pi);
       if (pond) {
-        pondFish(ctx, x, 286 - lift * 55, -0.4 - lift * 0.5, Math.min(1.38, size / 104),
-          m.result.id, t * 2, lift * 2, m.result.shine);
+        pondFish(ctx, x, 286 - lift * 55, -0.4 - lift * 0.5, Math.min(1.95, size / 114),
+          m.result.id, t * 2, lift * 1.5, m.result.shine, false);
       } else {
         creature(index, x, 286 - lift * 55, Math.min(0.78, size / 162), -0.4, m.result.shine, t);
       }
