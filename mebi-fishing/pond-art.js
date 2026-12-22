@@ -1,4 +1,5 @@
 import { fish, shines } from './catalog.js';
+import { swimBody, wander } from './swim.js';
 import { fishModels } from './fish-models.js';
 
 // Ten columns in catalog ID order. The same sheet serves the DOM and OffscreenCanvas.
@@ -8,7 +9,7 @@ export function setAtlas(image) {
   atlas = image;
 }
 
-export function portrait(ctx, id, shine, width, time = 0) {
+export function portrait(ctx, id, shine, width, time = 0, energy = 0, turn = 0) {
   const index = Number(id.slice(1)) - 1;
   const height = width * 0.75;
   if (shine) {
@@ -17,8 +18,10 @@ export function portrait(ctx, id, shine, width, time = 0) {
     halo.addColorStop(1, shines[shine].color + '00');
     ellipse(ctx, 0, 0, width / 2, height / 2, halo);
   }
-  ctx.drawImage(atlas, (index % 10) * 200, Math.floor(index / 10) * 150, 200, 150,
-    -width / 2, -height / 2, width, height);
+  const sx = (index % 10) * 200;
+  const sy = Math.floor(index / 10) * 150;
+  if (energy) swimBody(ctx, atlas, sx, sy, width, fishModels[id], time, energy, turn);
+  else ctx.drawImage(atlas, sx, sy, 200, 150, -width / 2, -height / 2, width, height);
   if (shine) {
     for (let i = 0; i < 5; i++) {
       ctx.save();
@@ -262,22 +265,29 @@ const headShapes = {
 };
 
 export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0, top = true, submerged = false) {
-  if (atlas && !submerged) {
+  // At the end of a pass the side profile turns edge-on. Blend through
+  // the dorsal model so the fish retains volume as it changes direction.
+  const sideView = top ? Math.min(1, Math.abs(Math.cos(angle)) / 0.42) : 1;
+  const blend = sideView * sideView * (3 - 2 * sideView);
+  if (atlas && !submerged && blend > 0) {
     ctx.save();
     ctx.translate(x, y);
+    ctx.globalAlpha *= blend;
+    const pitch = Math.sin(time * 3.1) * 0.036 * energy;
     if (top) {
       // Keep the dorsal fin upright while the fish turns.
       const heading = Math.cos(angle);
       const bank = Math.sin(angle) * Math.min(1, Math.abs(heading) * 3);
-      ctx.rotate(bank * Math.sign(heading) * 0.34);
-      ctx.scale(-Math.sign(heading) * (0.52 + 0.48 * Math.abs(heading)), 1);
+      ctx.rotate(bank * Math.sign(heading) * 0.42 + pitch);
+      const facing = Math.sign(heading) * (0.45 + 0.55 * Math.tanh(2.5 * Math.abs(heading)));
+      ctx.scale(-facing, 1 - 0.13 * Math.abs(bank));
     } else {
-      ctx.rotate(angle);
+      ctx.rotate(angle + pitch);
       ctx.scale(-1, 1);
     }
-    portrait(ctx, id, shine, size * (top ? 84 : 94), time);
+    portrait(ctx, id, shine, size * (top ? 84 : 94), time, energy, top ? Math.sin(angle) : 0);
     ctx.restore();
-    return;
+    if (blend === 1) return;
   }
   const model = submerged ? underwaterModels[id] : fishModels[id];
   const accent = shine === 6 ? '#9865d8' : shine ? shines[shine].color : model.accent;
@@ -287,6 +297,7 @@ export function pondFish(ctx, x, y, angle, size, id, time, energy = 1, shine = 0
   const finAngle = Math.sin(time * speed + 1) * 0.22 * energy;
 
   ctx.save();
+  if (atlas && !submerged) ctx.globalAlpha *= 1 - blend;
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.scale(size * model.length, size * model.depth * (top ? 0.82 : 1));
@@ -416,21 +427,18 @@ export function pondFishId(zone, i) {
 }
 
 export function swimPond(ctx, w, h, time, exhibits, zone = 0, reduced = false) {
-  const count = exhibits?.length ?? 6;
-  for (let i = 0; i < count; i++) {
-    const phase = (i * 2.399 + time * (0.32 + i * 0.017));
-    const rx = w * (0.19 + (i % 3) * 0.062);
-    const ry = h * (exhibits ? 0.13 + (i % 2) * 0.05 : 0.17 + (i % 2) * 0.09);
-    const x = w / 2 + Math.cos(phase) * rx;
-    const y = h * (exhibits ? 0.49 : 0.485) + Math.sin(phase) * ry;
+  const ids = exhibits ? exhibits.map((item) => item.id) : localFish[zone].slice(0, 6);
+  const members = wander(ctx.canvas, w, h, time, ids, !!exhibits, reduced);
+  for (const [i, member] of members.entries()) {
+    const { x, y, angle, clock, speed, pace } = member;
+    const effort = reduced ? 0 : 0.42 + 0.58 * speed / pace;
     const scale = exhibits
       ? 1.25 + 0.08 * (i % 3)
       : Math.min(w / 420, h / 230, 1.25) * (0.76 + (i % 3) * 0.17);
     const exhibit = exhibits?.[i];
     ctx.save();
     ctx.globalAlpha = exhibits ? 1 : 0.76 + (i % 3) * 0.10;
-    pondFish(ctx, x, y, Math.atan2(Math.cos(phase) * ry, -Math.sin(phase) * rx), scale,
-      exhibit?.id ?? pondFishId(zone, i), time + i, reduced ? 0 : 1, exhibit?.shine);
+    pondFish(ctx, x, y, angle, scale, ids[i], clock, effort, exhibit?.shine);
     ctx.restore();
   }
 }

@@ -1,3 +1,4 @@
+import { drawRod } from './rod-art.js';
 import { fish, skins, species, signals } from './catalog.js';
 import { fishModels } from './fish-models.js';
 import { getAtlas, portrait, pondFish, pondFishId, swimPond } from './pond-art.js';
@@ -244,8 +245,9 @@ function angler(m, x, y, scale, target, t, now, own, reduced, pondSpecies) {
   const side = x > sceneWidth * 0.7 ? -1 : 1;
   const hand = [x + side * 25 * scale, y - (37 + 15 * force + 18 * (1 - arc)) * scale];
   const angle = -0.75 - force * 0.57 - (1 - arc) * 1.5;
-  const tipX = hand[0] + scale * (side * 78 * cos(angle) + (pulling ? m.direction * 7 : 0));
-  const tipY = hand[1] + scale * (78 * sin(angle) + force * 15);
+  const length = 98 + Math.min(12, skin * 1.5);
+  const tipX = hand[0] + scale * (side * length * cos(angle) + (pulling ? m.direction * 7 : 0));
+  const tipY = hand[1] + scale * (length * sin(angle) + force * 15);
   const bite = phase === 'BITE';
   const elapsed = reduced ? 0 : Math.max(0, (now - (m.water ?? now)) / 1000);
   const hooked = bite || pulling;
@@ -333,33 +335,9 @@ function angler(m, x, y, scale, target, t, now, own, reduced, pondSpecies) {
   line('#183c53', 3, -14, -37, -10, -17, 10, -17, 14, -37);
   ctx.restore();
   line(own ? '#ffad43' : '#4c7fa6', 12 * scale, x + side * 13 * scale, y - 32 * scale, hand[0], hand[1]);
-  ctx.beginPath();
-  ctx.moveTo(...hand);
-  ctx.quadraticCurveTo(
-    (hand[0] + tipX) / 2 - side * 10 * scale,
-    (hand[1] + tipY) / 2 - (10 + 24 * force) * scale,
-    tipX,
-    tipY,
-  );
-  ctx.lineWidth = 5 * scale;
-  ctx.strokeStyle = '#523c34';
-  ctx.stroke();
-  ctx.strokeStyle = col;
-  ctx.lineWidth = 3.2 * scale;
-  ctx.setLineDash(skin % 2 ? [6, 2] : [15, 2]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  oval('#27384b', hand[0] - 2, hand[1] + 4, 8 * scale);
+  const flex = 12 + 24 * force + (reduced ? 0 : sin(t * 4) * (pulling ? 3 : 0.9));
+  drawRod(ctx, skin, hand, tipX, tipY, -side * flex, t, reduced);
   oval('#ffe2b2', ...hand, 6 * scale);
-  if (skin === 8 && phase === 'CASTING' && !reduced)
-    line('#fffab9', 3, tipX, tipY, tipX - 12, tipY + 10, tipX, tipY + 12, tipX - 12, tipY + 24);
-  if (skin === 12)
-    for (const d of [-1, 1]) line(col, 3, tipX, tipY + 5, tipX + d * 6, tipY + 1, tipX + d * 6, tipY - 8);
-  if (skin === 7 || skin === 10)
-    for (let j = -1; j <= 1; j++)
-      oval(j === 0 ? '#fff4be' : col, hand[0] - 10, hand[1] + 11 + j * 4, 14, 4, -0.4 + j * 0.35);
-  if (skin > 4 && !reduced)
-    for (let i = 0; i < 4; i++) oval(col, tipX + sin(i + t) * 8, tipY - 5 - 8 * cos(i + t), 2);
   if (m.name) {
     ctx.font = 'bold 13px system-ui';
     ctx.textAlign = 'center';
@@ -464,7 +442,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
     );
     for (let i = 0; i < 3; i++) ring(w * 0.57, 298, 52 + i * 23, '#cfffe4aa', 4);
     for (let i = 0; i < 14; i++) oval('#defcf3', w * 0.57 + sin(i) * 115, 256 + cos(i * 7) * 48, 4, 8, i);
-    creature(6, w * 0.57, 234 + sin(t * 2) * 6, 1.62, -0.54);
+    creature(6, w * 0.57, 234 + sin(t * 2) * 6, 1.62, -0.54, 0, t);
     return;
   }
   if (room.event)

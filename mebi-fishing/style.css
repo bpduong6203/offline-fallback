@@ -543,6 +543,13 @@ article button {
   padding: 7px 10px;
   font-size: 14px;
 }
+.rod-card {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  margin: 10px 0;
+}
 .preview {
   height: 255px;
   width: 100%;

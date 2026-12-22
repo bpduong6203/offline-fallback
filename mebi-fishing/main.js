@@ -1,3 +1,4 @@
+import { rodCard } from './rod-art.js';
 import {
   config,
   zones,
@@ -670,12 +671,13 @@ function rodsPage() {
      (
        x,
        i,
-     ) => `<article><h3>${x.name}</h3><small>${x.rarity}</small><p>${skinEffect(x)}</p><div style="margin:16px 0;border-top:7px dashed ${x.color}"></div>
+     ) => `<article><h3>${x.name}</h3><small>${x.rarity}</small><p>${skinEffect(x)}</p><canvas class="rod-card" width="400" height="180" aria-label="Cần ${x.name}"></canvas>
  ${btn('try:' + i, 'Xem thử')} ${p.skins.includes(i) ? btn('equip:' + i, p.skin === i ? 'Đang dùng' : i ? 'Trang bị' : 'Dùng mặc định', '', p.skin === i) : btn('buy:SKIN:' + i + ':1', fmt(x.price) + ' CĐ', 'primary')}</article>`,
    )
    .join('')}</div>`,
     true,
   );
+  modal.querySelectorAll('.rod-card').forEach(rodCard);
 }
 function confirm(kind, item, qty) {
   const x = { BAIT: baits, ROD: rods, SKIN: skins }[kind][item],
