@@ -31,7 +31,7 @@ Kênh trực tiếp chỉ hiển thị tín hiệu và thao tác giữ/nhả. M�
 
 Máy chủ xác định kết quả và ghi ví MERIT theo cookie. Phiên đăng nhập chung không cung cấp ID tài khoản cá nhân. Hai máy dùng cookie khác nhau có ví riêng. Không tự động gộp ví theo tên hiển thị hoặc mã phòng.
 
-Cảnh hồ dùng một worker với OffscreenCanvas khi trình duyệt hỗ trợ. Trong lúc kéo cần, worker tiếp tục vẽ đàn cá và cá mắc câu. Thanh kéo cập nhật theo nhịp trình duyệt. Nếu worker lỗi hoặc thiếu OffscreenCanvas, game vẽ cảnh trên luồng chính và vẫn giữ nền tĩnh khi kéo cá.
+Cảnh hồ dùng một worker với OffscreenCanvas khi trình duyệt hỗ trợ. Trong lúc kéo cần, worker tiếp tục vẽ đàn cá và cá mắc câu. Thanh kéo cập nhật theo nhịp trình duyệt. Nếu worker lỗi hoặc thiếu OffscreenCanvas, game vẽ cảnh trên luồng chính với khoảng cách tối thiểu 80 ms giữa hai lần cập nhật cảnh khi kéo cá. Chế độ giảm chuyển động giữ nền tĩnh trong giai đoạn này.
 
 Chạy `npm run test:fishing:browser -- --peers` để so sánh ba khoảng 6,5 giây trong phòng bốn người rảnh, rồi kiểm tra tắt và bật lại P2P. Thêm `--gpu` để Chrome tự chọn tăng tốc hoặc `--main-render` để kiểm tra khi thiếu OffscreenCanvas. `bytes` là dung lượng phản hồi sau giải mã, `host task ms` là thời gian tác vụ trên luồng chính của tab chủ phòng. Trên localhost, F3 và `window.fishingStats` cho biết khoảng cách P95 giữa các lần cập nhật cảnh và thời gian xử lý cảnh trên luồng chính. Khi dùng worker, thời gian xử lý trên luồng chính chủ yếu là gửi trạng thái. Các số đo này không bao gồm thời gian GPU hoàn tất khung hình.
 

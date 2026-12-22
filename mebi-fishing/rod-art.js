@@ -31,6 +31,11 @@ function disc(ctx, x, y, radius, color) {
 
 // Filigree follows the first section of the shaft, leaving the tip free to flex.
 const inlays = {
+  0: 'M0 0Q4 -13 18 -10Q13 -3 0 0M6 -2Q14 -4 22 4Q11 5 6 -2',
+  1: 'M0 0L7 -10L8 -5L24 -8L12 1Z',
+  2: 'M0 0Q8 -14 26 -9Q14 -1 0 0Z',
+  3: 'M0 0L18 -12L15 -5L26 -6L14 0Z',
+  4: 'M0 0Q8 -18 14 -7Q26 -10 24 -4L12 0Z',
   5: 'M0 0L12 -9L10 -3L24 -7L14 0Z',
   6: 'M0 0Q5 -15 11 -5Q17 -13 21 -6Q14 1 0 0Z',
   7: 'M0 0Q17 -2 23 -14Q19 0 8 0Q18 0 22 6Q5 6 0 0Z',
@@ -41,7 +46,7 @@ const inlays = {
   12: 'M0 1Q4 -14 16 -11Q8 -8 14 -6Q22 -12 29 -7Q21 -9 18 -2L23 -3Q15 4 0 1Z',
 };
 
-export function drawRod(ctx, skin, hand, tipX, tipY, bend, time, reduced) {
+export function drawRod(ctx, skin, hand, tipX, tipY, bend, time, reduced, crank = time) {
   const color = skins[skin].color;
   const dx = tipX - hand[0], dy = tipY - hand[1];
   const length = Math.hypot(dx, dy);
@@ -58,22 +63,32 @@ export function drawRod(ctx, skin, hand, tipX, tipY, bend, time, reduced) {
   ['#875431', metal, '#fffde6', metal, '#805433'].forEach((c, i) => gold.addColorStop(i / 4, c));
   // Keep guides and bindings on the same quadratic curve as the flexible tip.
   const arc = new Path2D();
-  arc.moveTo(0, 0);
-  arc.quadraticCurveTo(55, bend, 110, 0);
-  for (const [paint, width] of [[ink, 6], [metal, 4.5], [lacquer, 3.2]]) {
-    ctx.strokeStyle = paint;
-    ctx.lineWidth = width;
-    ctx.stroke(arc);
-  }
+  arc.moveTo(0, -2.6);
+  arc.quadraticCurveTo(55, bend - 1.3, 110, -0.45);
+  arc.lineTo(110, 0.45);
+  arc.quadraticCurveTo(55, bend + 1.3, 0, 2.6);
+  arc.closePath();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.8;
+  ctx.stroke(arc);
+  ctx.fillStyle = lacquer;
+  ctx.fill(arc);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(55, bend, 110, 0);
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = metal;
+  ctx.stroke();
   for (const u of [0.32, 0.52, 0.71, 0.87, 1]) {
     ctx.save();
     ctx.translate(110 * u, 2 * bend * u * (1 - u));
     ctx.rotate(Math.atan2(2 * bend * (1 - 2 * u), 110));
+    ctx.scale(1 - 0.49 * u, 1 - 0.49 * u);
     ctx.fillStyle = ink;
     ctx.fillRect(-2.4, -3.5, 4.8, 7);
     ctx.fillStyle = metal;
     ctx.fillRect(-1, -3.5, 2, 7);
-    if (skin && u < 1) {
+    if (u < 1) {
       disc(ctx, 0, 4.4, 2.4, metal);
       disc(ctx, 0, 4.4, 1.3, ink);
     }
@@ -109,21 +124,43 @@ export function drawRod(ctx, skin, hand, tipX, tipY, bend, time, reduced) {
     ctx.fillStyle = gold;
     ctx.fill(ornament);
     ctx.scale(0.88, 0.72);
-    ctx.fillStyle = color;
+    ctx.fillStyle = skin ? color : '#1d988e';
     ctx.fill(ornament);
     if (skin === 9) {
       for (let i = 0; i < 3; i++) disc(ctx, 11 + i * 4, -8, 1.1, ink);
     }
     ctx.restore();
   }
+  // Lacquered pommel, knotted silk cord and hanging jade pendant.
+  ctx.save();
+  ctx.translate(-24, 0);
+  ctx.rotate(-Math.atan2(dy, dx) + (reduced ? 0 : 0.21 * Math.sin(time * 3) + bend / 80));
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.5;
+  ctx.stroke(path('M0 3V12'));
+  ctx.fillStyle = metal;
+  ctx.fill(path('M0 8L3.8 13L0 19L-3.8 13Z'));
+  ctx.fillStyle = skin ? color : '#14e4c8';
+  ctx.fill(path('M0 10L2 13L0 17L-2 13Z'));
+  ctx.fillStyle = '#e85542';
+  ctx.fill(path('M0 17L3 27L0 25L-2 28Z'));
+  ctx.restore();
   disc(ctx, 7, 6, 8.6, ink);
   disc(ctx, 7, 6, 7.4, gold);
   disc(ctx, 7, 6, 5.6, ink);
   for (let i = 0; i < 8; i++) {
-    const angle = i * Math.PI / 4 + (reduced ? 0 : time);
+    const angle = i * Math.PI / 4 + crank;
     disc(ctx, 7 + 6.5 * Math.cos(angle), 6 + 6.5 * Math.sin(angle), 0.55, ink);
   }
   disc(ctx, 7, 6, 4.1, color);
+  ctx.save();
+  ctx.translate(7, 6);
+  ctx.rotate(crank);
+  ctx.fillStyle = metal;
+  ctx.fillRect(0, -0.85, 5, 1.7);
+  disc(ctx, 5, 0, 2.1, ink);
+  disc(ctx, 5, 0, 1.2, '#fffce5');
+  ctx.restore();
   if (skin >= 5) {
     ctx.save();
     ctx.translate(110, 0);

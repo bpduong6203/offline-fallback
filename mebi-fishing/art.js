@@ -1,4 +1,4 @@
-import { drawRod } from './rod-art.js';
+import { drawAngler, fishingPose } from './angler.js';
 import { fish, skins, species, signals } from './catalog.js';
 import { fishModels } from './fish-models.js';
 import { getAtlas, portrait, pondFish } from './pond-art.js';
@@ -238,23 +238,20 @@ function angler(m, x, y, scale, target, t, now, own, reduced, pondSpecies) {
   const { phase, skin } = m,
     col = skins[skin].color,
     active = phase !== 'IDLE';
-  const arc = phase === 'CASTING' ? Math.max(0, Math.min(1, 1 - (m.water - now) / 600)) : 1;
+  const pose = fishingPose(m, now, reduced);
+  const arc = pose.flight;
   const pulling = phase === 'REELING';
-  const force = pulling ? (m.held ? 0.75 : 0.25) + (m.dash ? 0.35 : 0) : 0;
-  const sway = sin(t * 2) * 1.2;
   const sceneWidth = ctx.canvas.width / ctx.getTransform().a;
-  const side = x > sceneWidth * 0.7 ? -1 : 1;
-  const hand = [x + side * 25 * scale, y - (37 + 15 * force + 18 * (1 - arc)) * scale];
-  const angle = -0.75 - force * 0.57 - (1 - arc) * 1.5;
-  const length = 98 + Math.min(12, skin * 1.5);
-  const tipX = hand[0] + scale * (side * length * cos(angle) + (pulling ? m.direction * 7 : 0));
-  const tipY = hand[1] + scale * (length * sin(angle) + force * 15);
+  const side = x > sceneWidth * 0.58 ? -1 : 1;
+  const tipX = x + pose.tip[0] * scale * side;
+  const tipY = y + pose.tip[1] * scale;
   const bite = phase === 'BITE';
   const elapsed = reduced ? 0 : Math.max(0, (now - (m.water ?? now)) / 1000);
   const hooked = bite || pulling;
   const strain = reduced || !hooked ? 0 : bite || m.dash ? 1 : m.held ? 0.45 : 0.75;
-  const fx = tipX + (target[0] - tipX) * arc + strain * (14 * sin(elapsed * 5) + 4 * sin(elapsed * 13));
-  const fy = tipY + (target[1] - tipY) * arc - 240 * arc * (1 - arc) + strain * 6 * cos(elapsed * 7);
+  const trail = (1 - arc) * 23;
+  const fx = tipX + (target[0] - tipX) * arc - side * trail * pose.snap + strain * (14 * sin(elapsed * 5) + 4 * sin(elapsed * 13));
+  const fy = tipY + (target[1] - tipY) * arc + trail - 245 * arc * (1 - arc) + strain * 6 * cos(elapsed * 7);
   const floatY = fy + (bite ? 8 : m.bob ? 5 : 0) + sin(t * 3) * 2;
   if (active) {
     if (pondSpecies && arc === 1 && (!m.track || now >= m.track.start)) {
@@ -299,11 +296,23 @@ function angler(m, x, y, scale, target, t, now, own, reduced, pondSpecies) {
             i,
           );
     }
+    if (pose.strike || (arc > 0 && arc < 1 && !reduced)) {
+      const power = pose.strike || sin(arc * pi);
+      ctx.save();
+      ctx.globalAlpha = power * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.quadraticCurveTo(tipX - side * 22, tipY - 34, tipX - side * 90, tipY - 31);
+      ctx.strokeStyle = '#defffa';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.beginPath();
     ctx.moveTo(tipX, tipY);
-    ctx.quadraticCurveTo((tipX + fx) / 2, (tipY + fy) / 2 + (pulling ? 3 : 20), fx, floatY);
+    ctx.quadraticCurveTo((tipX + fx) / 2, (tipY + fy) / 2 + (hooked ? 2 : 18), fx, floatY);
     ctx.strokeStyle = skin >= 9 ? col : '#fffde0';
-    ctx.lineWidth = 1.9;
+    ctx.lineWidth = 1.35;
     ctx.stroke();
     if (!bite) {
       line('#24384c', 2, fx, floatY - 16, fx, floatY + 5);
@@ -317,37 +326,63 @@ function angler(m, x, y, scale, target, t, now, own, reduced, pondSpecies) {
       if (skin === 9 || skin === 12) ring(fx, floatY, 18 + sin(t * 4) * 5, col);
       if (skin === 10 && pulling) oval('#ffe674', fx, floatY - 10, 4, 9, sin(t * 10));
     }
+  } else if (pose.landed || pose.returning) {
+    const { age, landed } = pose;
+    const [u, v] = m.result.landing ?? [x * lakeWidth / sceneWidth, 227];
+    const start = u * sceneWidth / lakeWidth;
+    const progress = reduced ? 1 : clamp01(age / (landed ? 0.79 : 0.63));
+    const f = 1 - (1 - progress) ** 2;
+    const endX = x + side * Math.min(scale * 87, sceneWidth * 0.2);
+    const mouthX = start + ((landed ? endX : tipX) - start) * f;
+    const mouthY = v + ((landed ? y - 145 * scale : tipY) - v) * f
+      - sin(f * pi) * 80 * scale + (reduced ? 0 : 3 * sin(age * 12));
+    ctx.save();
+    ctx.globalAlpha *= landed ? clamp01((2.25 - age) / 0.45) : 1 - f;
+    line('#fffde6', 1.5, tipX, tipY, mouthX, mouthY);
+    if (!reduced && age < 0.65) {
+      const splash = age / 0.65;
+      ring(start, v, 9 + 43 * splash, 'rgba(210,255,255,' + (1 - splash) + ')', 2);
+      for (let i = 0; i < 12; i++) {
+        const dropY = v - (30 + i % 4 * 13) * sin(splash * pi);
+        oval('#d5fffc', start + (i - 5.5) * 9 * splash, dropY, 1.4, 3 * (1 - splash));
+      }
+    }
+    if (landed) {
+      const caught = m.result;
+      const size = scale * (0.85 + 0.42 * f);
+      const rotation = -pi / 2 + side * (0.36 + (reduced ? 0 : sin(age * 13) * 0.28));
+      const cx = mouthX - cos(rotation) * size * 43;
+      const cy = mouthY - sin(rotation) * size * 43;
+      if (caught.perfect) ring(cx, cy, 44 * size, '#ffdc76', 2);
+      pondFish(ctx, cx, cy, rotation, size, caught.id, pose.t * 1.8,
+        reduced ? 0 : 1.2, caught.shine, false);
+    } else oval('#ff7851', mouthX, mouthY, 6);
+    ctx.restore();
   } else if (own) {
     ring(target[0], target[1], 19 + sin(t) * 3, '#fffbe2', 3);
     oval('#ffe163', target[0], target[1], 5);
   }
   move(x, y, scale);
   ctx.scale(side, 1);
-  oval('#43292955', 0, 3, 34, 10);
-  rect('#183c53', -18, -10, 37, 15, 6);
-  rect(own ? '#f48a39' : '#436f95', -19, -44, 38, 39, 12);
-  rect(own ? '#ffbb48' : '#95c4cd', -12, -36, 24, 25, 7);
-  rect('#5f3a2b', -19, -62 + sway, 38, 26, 10);
-  oval('#ffc880', 19, -49 + sway, 6, 7);
-  oval('#b96132', 0, -61 + sway, 34, 13);
-  oval('#ffda78', 0, -65 + sway, 34, 13);
-  oval('#e69a4d', 0, -70 + sway, 21, 14);
-  oval(own ? '#ee5837' : '#4584ac', 0, -71 + sway, 21, 12);
-  oval('#ffce68', 0, -76 + sway, 20, 12);
-  line('#183c53', 3, -14, -37, -10, -17, 10, -17, 14, -37);
+  drawAngler(ctx, pose, skin, own, reduced);
   ctx.restore();
-  line(own ? '#ffad43' : '#4c7fa6', 12 * scale, x + side * 13 * scale, y - 32 * scale, hand[0], hand[1]);
-  const flex = 12 + 24 * force + (reduced ? 0 : sin(t * 4) * (pulling ? 3 : 0.9));
-  drawRod(ctx, skin, hand, tipX, tipY, -side * flex, t, reduced);
-  oval('#ffe2b2', ...hand, 6 * scale);
   if (m.name) {
     ctx.font = 'bold 13px system-ui';
     ctx.textAlign = 'center';
     const name = (m.away ? '◌ ' : '') + m.name.slice(0, 13);
     const width = Math.min(ctx.measureText(name).width + 20, 114, scale * 103);
-    rect(m.frame ? '#ac671c' : own ? '#115e5c' : '#143851', x - width / 2, y + 9, width, 24, 11);
+    const trim = m.frame ? '#ffcb54' : own ? '#abeedd' : '#d0c7fa';
+    rect('#12293bdf', x - width / 2, y + 9, width, 23, 11);
+    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = trim;
+    ctx.stroke();
+    for (const s of [-1, 1]) {
+      move(x + s * width / 2, y + 20.5, 1, pi / 4);
+      rect(trim, -3, -3, 6, 6, 0.6);
+      ctx.restore();
+    }
     ctx.fillStyle = '#fff';
-    ctx.fillText(name, x, y + 26, width - 10);
+    ctx.fillText(name, x, y + 25, width - 14);
   }
 }
 const sizes = new WeakMap();
@@ -448,7 +483,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       { phase: 'WAITING', skin: 0, water: 0 },
       w * 0.81,
       421,
-      w < 700 ? 1.37 : 1.75,
+      w < 700 ? 0.99 : 1.2,
       [w * 0.52, 315],
       t,
       now,
@@ -465,6 +500,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
     const m = peers ? peers.display(player, now) : player;
     const { x, size } = lane(w, room.people, m.key);
     const own = m.key === room.me;
+    const scale = Math.min(1.04, size / 148, w / 385);
     if (own && m.phase === 'IDLE' && !preview) {
       ctx.strokeStyle = '#ffffff8c';
       ctx.lineWidth = 1.6;
@@ -478,7 +514,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       m,
       x,
       h * 0.86,
-      Math.min(1.32, size / 110),
+      scale,
       target,
       t,
       now,
@@ -487,24 +523,11 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       preview ? 'F07' : room.school?.[m.track?.slot]?.id,
     );
     if (!own && m.phase === 'REELING') {
-      rect('#063b50', x - 32, h * 0.67, 64, 19, 9);
+      rect('#063b50', x - 32, h * 0.86 - scale * 148 - 22, 64, 19, 9);
       ctx.font = 'bold 11px sans-serif';
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
-      ctx.fillText('Đang kéo', x, h * 0.67 + 13);
-    }
-    if (m.result?.perfect && now - m.result.at < 1400)
-      ring(x, 288, settings.reduced ? 45 : 22 + (now - m.result.at) / 25, '#ffda52', 4);
-    if (m.result?.id && now - m.result.at < 2400) {
-      const f = Math.min(1, (now - m.result.at) / 900);
-      const index = species[m.result.id].i;
-      const lift = settings.reduced ? 0 : sin(f * pi);
-      if (pond) {
-        pondFish(ctx, x, 286 - lift * 55, -0.4 - lift * 0.5, Math.min(2.2, size / 98),
-          m.result.id, t * 2, lift * 1.5, m.result.shine, false);
-      } else {
-        creature(index, x, 286 - lift * 55, Math.min(0.78, size / 162), -0.4, m.result.shine, t);
-      }
+      ctx.fillText('Đang kéo', x, h * 0.86 - scale * 148 - 9);
     }
     if (settings.signals && m.signal && now - m.signal.at < 2300) {
       ctx.font = '28px sans-serif';

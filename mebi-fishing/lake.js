@@ -30,10 +30,10 @@ export function createLake() {
     if (busy) return;
     const size = dimensions(canvas);
     const ratio = Math.min(reeling ? 1.25 : 2, devicePixelRatio);
-    // Keep the hooked fish moving on the worker. Freeze the main thread fallback
-    // during the reel so it does not compete with the control bar.
+    // Limit fallback scene updates independently from the high-frequency reel UI.
     const freeze = reeling && (!useWorker || settings.reduced);
-    if (freeze && frozen?.canvas === canvas && frozen.size === size && frozen.ratio === ratio) return;
+    if (freeze && frozen?.canvas === canvas && frozen.size === size && frozen.ratio === ratio &&
+        (settings.reduced || now - frozen.now < 80)) return;
 
     if (useWorker) {
       try {
@@ -69,9 +69,9 @@ export function createLake() {
           event: !!room.event,
           task: room.task,
           people: room.people.map(player => {
-            const { key, name, away, phase, skin, point, landing, track, water, held, direction, bob, dash, result, signal } =
+            const { key, name, frame, away, phase, skin, point, landing, track, water, hooked, held, direction, bob, dash, result, signal } =
               peers.display(player, now);
-            return { key, name, away, phase, skin, point, landing, track, water, held, direction, bob, dash, result, signal };
+            return { key, name, frame, away, phase, skin, point, landing, track, water, hooked, held, direction, bob, dash, result, signal };
           }),
         };
         busy = true;
@@ -83,7 +83,7 @@ export function createLake() {
     } else {
       paintScene(canvas, size, ratio, room, point, now, settings, false, peers);
     }
-    frozen = freeze ? { canvas, size, ratio } : null;
+    frozen = freeze ? { canvas, size, ratio, now } : null;
     return useWorker ? 'worker' : 'main';
   }
 

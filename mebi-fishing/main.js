@@ -1067,7 +1067,8 @@ function draw(ms) {
       held: true,
       direction: 1,
       water: ms + 600 - time,
-      result: time >= 3500 ? { id: 'F07', at: ms } : null,
+      hooked: ms + 1600 - time,
+      result: time >= 3500 ? { id: 'F07', at: ms + 3500 - time, landing: [179, 237] } : null,
     };
     paint(demo, { zone: 0, me: 'demo', people: [actor] }, point, ms, p.settings, true);
   }

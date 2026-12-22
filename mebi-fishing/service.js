@@ -79,7 +79,7 @@ function finish(ctx, r, m, reason, at) {
     p.stock[a.bait]++;
     ctx.log('refund:' + a.key, m.id, 'FISHING_BAIT_REFUND', { item: a.bait, qty: 1 });
   }
-  const result = { key: a.key, reason, at, point: a.point };
+  const result = { key: a.key, reason, at, point: a.point, landing: a.landing };
   if (reason === 'landed') {
     const caught = record(p, a, at);
     if (caught.perfect) {
@@ -364,7 +364,7 @@ function view(ctx, r, m, now, tab) {
           ? { result, seq: x.cast?.seq }
           : {
               result: result?.id
-                ? { id: result.id, shine: result.shine, grams: result.grams, at: result.at, key: result.key }
+                ? { id: result.id, shine: result.shine, grams: result.grams, at: result.at, key: result.key, landing: result.landing }
                 : null,
               tank: p.share ? p.tank.map((id) => exhibit(p.book, id)) : null,
             }),

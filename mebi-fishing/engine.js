@@ -186,6 +186,7 @@ export function snapshot(a, now, own) {
     ...(phase === 'REELING' &&
       (a.reel
         ? {
+            hooked: a.hooked,
             held: a.reel.held,
             direction: a.reel.vf < 0 ? -1 : 1,
             ...(own && { reelSnapshot: reelSnapshot(a, now) }),
