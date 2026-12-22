@@ -29,8 +29,10 @@ export function createLake() {
     if (busy) return;
     const size = dimensions(canvas);
     const ratio = Math.min(reeling ? 1.25 : 2, devicePixelRatio);
-    // Keep the lake visible behind the controls without animating it during the reel.
-    if (reeling && frozen?.canvas === canvas && frozen.size === size && frozen.ratio === ratio) return;
+    // Keep the hooked fish moving on the worker. Freeze the main thread fallback
+    // during the reel so it does not compete with the control bar.
+    const freeze = reeling && (!useWorker || settings.reduced);
+    if (freeze && frozen?.canvas === canvas && frozen.size === size && frozen.ratio === ratio) return;
 
     if (useWorker) {
       try {
@@ -70,7 +72,7 @@ export function createLake() {
     } else {
       paintScene(canvas, size, ratio, room, point, now, settings, false, peers);
     }
-    frozen = reeling ? { canvas, size, ratio } : null;
+    frozen = freeze ? { canvas, size, ratio } : null;
     return useWorker ? 'worker' : 'main';
   }
 

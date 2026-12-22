@@ -577,35 +577,33 @@ article button {
   margin: auto;
 }
 .tank {
-  background: linear-gradient(#7ae2df, #117c9b 60%, #153e64);
-  border-radius: 20px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  align-items: center;
-  padding: 20px 12px;
-  gap: 12px;
-  min-height: 250px;
+  position: relative;
+  overflow: hidden;
+  border: 4px solid #183f49;
+  border-radius: 18px;
+  background: #183f49;
 }
-.tank button {
-  border: 0;
-  color: white;
-  box-shadow: none;
-  background: none;
-  padding: 2px;
-  font-size: 13px;
-}
-.tank img {
+.tank canvas {
   display: block;
-  width: 92%;
-  animation: swim 3s ease-in-out infinite alternate;
+  width: 100%;
+  aspect-ratio: 640 / 260;
 }
-.tank button:nth-child(even) img {
-  animation-delay: -2s;
+.tank-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #f2fffa;
 }
-@keyframes swim {
-  to {
-    transform: translate(8%, 8%) rotate(6deg);
-  }
+.tank-species {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.tank-species button {
+  font-size: 13px;
+  padding: 6px 10px;
 }
 aside:not(:empty) {
   position: fixed;
@@ -773,9 +771,6 @@ aside:not(:empty) {
   }
   #result button {
     padding: 7px;
-  }
-  .tank {
-    grid-template-columns: repeat(2, 1fr);
   }
   article button {
     width: 100%;

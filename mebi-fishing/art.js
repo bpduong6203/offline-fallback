@@ -1,4 +1,5 @@
-import { skins, species, signals, shines } from './catalog.js';
+import { fish, skins, species, signals } from './catalog.js';
+import { pondFish, pondFishId, pondWater, swimPond } from './pond-art.js';
 const pi = Math.PI,
   sin = Math.sin,
   cos = Math.cos;
@@ -45,84 +46,8 @@ function move(x, y, scale = 1, angle = 0) {
   ctx.scale(scale, scale);
   ctx.rotate(angle);
 }
-const hues = [
-  36, 189, 320, 13, 47, 92, 21, 161, 193, 204, 48, 344, 166, 9, 219, 38, 26, 170, 83, 346, 44, 218, 54, 119,
-  19, 190, 57, 155, 217, 333, 2, 277, 209, 180, 201, 187, 226, 208, 191, 239, 194, 260, 189, 300, 57, 209,
-  346, 264, 187, 310, 87, 194, 234, 27, 334, 203, 51, 138, 14, 194, 165, 92, 45, 358, 282, 34, 8, 160, 257,
-  51, 174, 211, 235, 105, 14, 342, 190, 198, 155, 37, 221, 215, 263, 274, 155, 319, 249, 176, 201, 285,
-];
 function creature(index, x, y, scale, angle = 0, shine = 0, time = 0) {
-  move(x, y, scale, angle);
-  const glow = shines[shine].color;
-  if (shine) {
-    const halo = ctx.createRadialGradient(-8, 0, 8, -8, 0, 54);
-    halo.addColorStop(0, glow);
-    halo.addColorStop(1, glow + '00');
-    ctx.save();
-    ctx.scale(1.55, 1);
-    oval(halo, -8, 0, 54);
-    ctx.restore();
-  }
-  const h = hues[index],
-    ink = 'hsl(' + h + ' 58% 29%)',
-    base = 'hsl(' + h + ' 77% 55%)',
-    pale = 'hsl(' + ((h + 24) % 360) + ' 93% 80%)';
-  let body = grad(-30, 30, ink, base, pale, '#fff3d1');
-  if (shine === 5)
-    body = grad(-26, 26, '#f35b76', '#ff9b3f', '#ffea64', '#53e19d', '#47c9ff', '#5855f5', '#cc68ff');
-  else if (shine === 6) body = grad(-26, 26, '#bb85ff', '#371464', '#08071f', '#6126a9', '#86fff8');
-  else if (shine) body = grad(-26, 26, ink, glow, glow, '#fff');
-  const n = index % 8;
-  ctx.scale(1, [0.88, 0.77, 1.05, 1, 0.82, 0.68, 0.96, 1.12][n]);
-  if ([23, 35, 38, 43, 46, 47].includes(index)) ctx.scale(1, 0.58);
-  if (index === 31) shape(ink, 'M-36 0 Q0 -90 31 0 Q0 90 -36 0M-18 0L-84 6L-18 -6');
-  shape(
-    ink,
-    n % 3 === 0
-      ? 'M-23 0Q-49 -1 -69 -31Q-83 -2 -66 28Q-48 3 -23 0'
-      : 'M-26 1Q-52 -24 -77 -20L-62 0L-77 23Q-50 20 -26 1',
-  );
-  shape(base, n % 2 ? 'M-26 -12L-37 -33Q6 -43 25 -16L-19 -9' : 'M-28 -14Q0 -51 22 -12L22 -4L-20 0');
-  if (n > 4) {
-    shape(pale, 'M-42 -2Q-80 -48 -90 -19Q-71 -27 -42 3M-41 0Q-66 45 -86 26Q-74 31 -41 -3');
-    shape(base, 'M-15 15Q-22 36 -41 35Q-39 15 -21 5');
-  }
-  oval(body, 2, 0, 52, 26);
-  {
-    ctx.save();
-    ctx.clip();
-    for (let i = 0; i < 3 + (index % 4); i++) {
-      const u = -35 + i * 15;
-      if (n === 1 || n === 6 || index === 24) oval(index === 24 ? '#fff5d8' : pale, u, -4, 5, 37, -0.18);
-      else if (n === 3 || n === 7) oval(index === 7 ? '#f4d158' : ink, u, -10 + sin(i * 3) * 11, 10, 11);
-      else for (let j = 0; j < 3; j++) oval(n === 2 ? '#ffe29d' : ink, u + j * 4, -15 + j * 10, 2 + n / 4);
-    }
-    ctx.restore();
-    oval('#fff7dc', 10, 18, 24, 4, -0.16);
-    oval(base, 0, 8, 16, 8, -0.47);
-    oval('#fffbdd', 33, -6, 10);
-    oval('#112f44', 35, -6, 7);
-    oval('#ffffff', 37, -9, 2.7);
-    oval('#ff9973', 35, 8, 6, 3);
-    line(ink, 2, 46, 6, 50, 7, 54, 5);
-    if ([4, 7, 15, 47].includes(index)) line(pale, 2, 51, 6, 60, 10, 53, 21);
-    if (index === 38 || index === 39) shape(ink, 'M44 -5L89 -10L45 2');
-    if (index === 44) for (let j = 0; j < 9; j++) oval(pale, cos(j * 2) * 46, sin(j * 2) * 25, 4);
-    if (index === 45) {
-      line(pale, 2, 15, -20, 28, -37, 44, -33);
-      oval('#faff79', 45, -32, 6);
-    }
-  }
-  if (shine) {
-    for (let j = 0; j < 7; j++) {
-      const light = shine === 6 ? '#80ffff' : shine === 5 ? 'hsl(' + j * 51 + ' 100% 63%)' : glow;
-      move(-68 + 21 * j, (j % 2 ? -1 : 1) * (24 + 6 * sin(j * 9)), 0.8 + 0.25 * sin(time * 5 + j * 2));
-      shape(light, 'M0 -13 Q2 -2 11 0 Q2 2 0 13 Q-2 2 -11 0 Q-2 -2 0 -13');
-      shape(shine === 6 ? '#2e094c' : '#fff', 'M0 -8 L2 -2 7 0 2 2 0 8 -2 2 -7 0 -2 -2Z');
-      ctx.restore();
-    }
-  }
-  ctx.restore();
+  pondFish(ctx, x, y, angle, scale * 1.29, fish[index].id, time, time ? 1 : 0, shine, false);
 }
 const icons = new Map();
 export function icon(id, shine = 0) {
@@ -294,7 +219,7 @@ function drawPier(w, h) {
     for (let i = 0; i < 3; i++) rect('#f7dc98', x - 17, top - 10 + i * 6, 34, 5, 3);
   }
 }
-function angler(m, x, y, scale, target, t, now, own, reduced) {
+function angler(m, x, y, scale, target, t, now, own, reduced, pondSpecies) {
   const { phase, skin } = m,
     col = skins[skin].color,
     active = phase !== 'IDLE';
@@ -312,7 +237,19 @@ function angler(m, x, y, scale, target, t, now, own, reduced) {
   const bite = phase === 'BITE',
     floatY = fy + (bite ? 12 : m.bob ? 5 : 0) + sin(t * 3) * 2;
   if (active) {
-    if (pulling && !reduced) {
+    if (pondSpecies && arc === 1 && !reduced) {
+      const hooked = bite || pulling;
+      const thrash = bite || m.dash;
+      const orbit = t * (hooked ? 7 : 1.6);
+      const dx = cos(orbit) * (hooked ? 13 : 32);
+      const dy = sin(orbit) * (hooked ? 7 : 19);
+      const facing = hooked ? Math.atan2(dy, dx) : Math.atan2(-dy, -dx);
+      ctx.save();
+      ctx.globalAlpha = hooked ? 0.97 : 0.65;
+      pondFish(ctx, fx + dx, fy + dy + (hooked ? 0 : 9), facing, hooked ? 0.70 : 0.58,
+        pondSpecies, t * (hooked ? 1.8 : 1), thrash ? 1.9 : 1);
+      ctx.restore();
+    } else if (pulling && !reduced) {
       move(fx + m.direction * 20, floatY + 8, m.direction === 1 ? 0.58 : -0.58);
       oval('#0b385e77', 0, 0, 40, 13);
       shape('#0b385e77', 'M-20 0L-54 -14L-53 12Z');
@@ -469,13 +406,18 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
   ctx.lineJoin = 'round';
   const t = settings.reduced ? 0 : now / 1000;
   const task = room?.task;
-  scenery(
-    w,
-    h,
-    room?.zone || 0,
-    t,
-    task?.done ? 4 : task && now < task.end ? Math.min(3, Math.floor((4 * task.progress) / task.goal)) : 0,
-  );
+  const pond = !!room && !preview;
+  if (pond) {
+    pondWater(ctx, w, h, t, room.zone);
+    swimPond(ctx, w, h, t, null, room.zone, settings.reduced);
+    const light = task?.done ? 4 : task && now < task.end ? Math.min(3, Math.floor((4 * task.progress) / task.goal)) : 0;
+    if (light) {
+      const glow = ctx.createRadialGradient(w / 2, h * 0.77, 5, w / 2, h * 0.77, 80 + light * 29);
+      glow.addColorStop(0, '#ffd58b9c');
+      glow.addColorStop(1, '#ffd58b00');
+      rect(glow, 0, 0, w, h);
+    }
+  } else scenery(w, h, room?.zone || 0, t, 0);
   if (!room) {
     dock(w, h);
     angler(
@@ -502,7 +444,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       line('#123a7350', 4, u - 12, v, u - 26, v + 4 * sin(i + 6 * t));
     }
   dock(w, h);
-  for (const player of room.people) {
+  for (const [seat, player] of room.people.entries()) {
     const m = peers ? peers.display(player, now) : player;
     const { x, size } = lane(w, room.people, room.me, m.key);
     const own = m.key === room.me;
@@ -525,6 +467,7 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       now,
       own,
       settings.reduced || (!own && !settings.others),
+      pond ? pondFishId(room.zone, seat) : undefined,
     );
     if (!own && m.phase === 'REELING') {
       rect('#063b50', x - 32, h * 0.67, 64, 19, 9);
@@ -537,15 +480,14 @@ export function paintScene(canvas, { w, h }, ratio, room, point, now, settings, 
       ring(x, 288, settings.reduced ? 45 : 22 + (now - m.result.at) / 25, '#ffda52', 4);
     if (m.result?.id && now - m.result.at < 2400) {
       const f = Math.min(1, (now - m.result.at) / 900);
-      creature(
-        species[m.result.id].i,
-        x,
-        286 - (!settings.reduced ? sin(f * pi) * 55 : 0),
-        Math.min(0.78, size / 162),
-        -0.4,
-        m.result.shine,
-        settings.reduced ? 0 : t,
-      );
+      const index = species[m.result.id].i;
+      const lift = settings.reduced ? 0 : sin(f * pi);
+      if (pond) {
+        pondFish(ctx, x, 286 - lift * 55, -0.4 - lift * 0.5, Math.min(1.38, size / 104),
+          m.result.id, t * 2, lift * 2, m.result.shine);
+      } else {
+        creature(index, x, 286 - lift * 55, Math.min(0.78, size / 162), -0.4, m.result.shine, t);
+      }
     }
     if (settings.signals && m.signal && now - m.signal.at < 2300) {
       ctx.font = '28px sans-serif';

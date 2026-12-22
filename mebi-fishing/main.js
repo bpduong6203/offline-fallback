@@ -21,6 +21,7 @@ import {
   fails,
 } from './catalog.js';
 import { paint, icon, pointAt, releaseCanvases } from './art.js';
+import { paintAquarium } from './pond-art.js';
 import { createLake } from './lake.js';
 import { column, drawColumn } from './column.js';
 import { syncReel, predictEdge, pendingInputs, invalidateReel } from './reel-client.js';
@@ -725,7 +726,13 @@ function aquarium(person) {
   tank = list;
   open(
     (own ? 'Bể cá của bạn' : person.name) + ' · ' + list.length + '/6',
-    `<div class="tank">${list.map((x, i) => btn('detail:' + i, img(x.id, x.shine) + species[x.id].name + sparkle(x.shine))).join('') || '<span style="color:white">Bể trống</span>'}</div><p id="detail"></p>${own ? `<nav>${btn('book', 'Chọn cá trong sổ')}${btn('share', p.share ? 'Ngừng chia sẻ' : 'Chia sẻ với phòng')}</nav>` : ''}`,
+    `<div class="tank">
+      <canvas id="aquarium-water" aria-label="Bể cá nhìn từ trên xuống"></canvas>
+      ${list.length ? '' : '<span class="tank-empty">Bể trống</span>'}
+    </div>
+    ${list.length ? `<div class="tank-species">${list.map((x, i) => btn('detail:' + i, species[x.id].name + sparkle(x.shine))).join('')}</div>` : ''}
+    <p id="detail" aria-live="polite"></p>
+    ${own ? `<nav>${btn('book', 'Chọn cá trong sổ')}${btn('share', p.share ? 'Ngừng chia sẻ' : 'Chia sẻ với phòng')}</nav>` : ''}`,
     true,
   );
 }
@@ -976,6 +983,11 @@ function draw(ms) {
     }
   }
   frame = ms;
+  const aquariumWater = $('dialog[open] #aquarium-water');
+  if (aquariumWater) {
+    paintAquarium(aquariumWater, tank, ms, p.settings.reduced);
+    return;
+  }
   const canvas = $('#water');
   if (canvas) {
     const start = metrics && performance.now();
