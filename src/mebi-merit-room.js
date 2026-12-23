@@ -153,13 +153,16 @@ export class MebiMeritProfile {
         const receipt=this.ctx.storage.sql.exec('SELECT delta FROM merit_transactions WHERE transaction_id = ?',body.transactionId).toArray()[0];
         if(receipt)return receipt.delta===delta?this.readBalance():Response.json({error:'Transaction conflict'},{status:400});
         const row=this.ctx.storage.sql.exec('SELECT balance FROM merit_balance WHERE id = 1').toArray()[0];
-        const isBet=body.transactionId.startsWith('xidach:bet:');
+        const isBet=/^(xidach|baucua):bet:/.test(body.transactionId);
         if(delta<0&&row.balance-(isBet?0:restricted(this)) < -delta)return Response.json({error:'Insufficient merit'},{status:409});
         this.ctx.storage.sql.exec('UPDATE merit_balance SET balance = balance + ?, legacy_imported = 1 WHERE id = 1',delta);
         this.ctx.storage.sql.exec('INSERT INTO merit_transactions (transaction_id, delta) VALUES (?, ?)',body.transactionId,delta);
         const win=body.transactionId.startsWith('xidach:win:');
         const refund=body.transactionId.startsWith('xidach:refund:');
-        gameChange(this,delta,delta<0?'BET':win?'GAME':refund?'REFUND':'UNVERIFIED',win?Math.floor(delta/2):0,false,body.transactionId);
+        if(body.transactionId.startsWith('baucua:settle:')){
+          const stake=Number(body.transactionId.split(':')[3]);
+          gameChange(this,delta,'BAU_CUA',Math.max(0,delta-stake),null,body.transactionId);
+        }else gameChange(this,delta,delta<0?'BET':win?'GAME':refund?'REFUND':'UNVERIFIED',win?Math.floor(delta/2):0,false,body.transactionId);
         return this.readBalance();
       });
     }

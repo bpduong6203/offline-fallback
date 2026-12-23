@@ -173,3 +173,11 @@ class_name = "MebiBattleShipRoom"
 [[migrations]]
 tag = "v18"
 new_sqlite_classes = ["MebiBattleShipRoom"]
+
+[[durable_objects.bindings]]
+name = "BAUCUA"
+class_name = "BauCuaRoom"
+
+[[migrations]]
+tag = "v19"
+new_sqlite_classes = ["BauCuaRoom"]

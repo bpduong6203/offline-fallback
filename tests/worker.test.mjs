@@ -202,3 +202,10 @@ test('existing Mini Motorways route and fallback page remain available',async()=
 });
 
 
+
+test('Bầu Cua page, game login and shared table',async()=>{
+ const page='https://example.test/bau-cua';
+ assert.match(await (await worker.fetch(new Request(page))).text(),/Bầu Cua Tôm Cá/);
+ assert.equal((await worker.fetch(new Request(page),{HOME_SESSION_SECRET:'required'})).status,302);
+ assert.equal((await worker.fetch(new Request('https://example.test/__game/bau-cua/ws'))).status,426);
+});

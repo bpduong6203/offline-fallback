@@ -4,6 +4,7 @@ import path from 'node:path';
 import {buildStickman} from './build-stickman.mjs';
 import {buildTienLen} from './build-tienlen.mjs';
 import {buildUno} from './build-uno.mjs';
+import {buildBauCua} from './build-baucua.mjs';
 import {buildXiDach} from './build-xidach.mjs';
 import {buildSnake} from './build-snake.mjs';
 import {buildMonopoly} from './build-monopoly.mjs';
@@ -37,6 +38,7 @@ export async function build(){
   await buildStickman();
   await buildTienLen();
   await buildUno();
+  await buildBauCua();
   await buildXiDach();
   await buildMonopoly();
   await buildSnake();

@@ -91,7 +91,7 @@ export function gameChange(profile,delta,source,income=0,week=null,reference='',
   a.restricted=Math.min(a.restricted,after);
   a.unknown=Math.min(a.unknown,after-a.restricted);
  }else if(source==='IMPORT'||source==='UNVERIFIED')a.unknown+=delta;
- if(reference.startsWith('xidach:')){
+ if(/^(xidach|baucua):/.test(reference)){
   const [,kind,seat,oldBet]=reference.split(':');
   if(seat&&oldBet){
    // Only the previously reserved stake can be refunded, never the winnings.
@@ -110,6 +110,8 @@ export function gameChange(profile,delta,source,income=0,week=null,reference='',
     const restored=Math.min(stake-loanRefund,unverified);
     a.unknown+=restored;unverified-=restored;
    }
+   // Bầu Cua pays all winning faces in one transfer. Lost stakes are no longer held.
+   if(kind==='settle')borrowed=0;
    if(borrowed)sql.exec('INSERT OR REPLACE INTO bank_borrowed_stakes VALUES(?,?,?)',id,seat,borrowed);
    else sql.exec('DELETE FROM bank_borrowed_stakes WHERE owner=? AND seat=?',id,seat);
    if(kind==='bet'||(kind==='refund'&&prior>delta))sql.exec('INSERT OR REPLACE INTO bank_escrow VALUES(?,?,?)',id,seat,unverified);

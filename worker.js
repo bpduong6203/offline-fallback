@@ -18,6 +18,8 @@ import bombArena from './src/page/games/bomb-arena.generated.js';
 import stickmanFight from './src/page/games/stickman-fight.generated.js';
 import tienLen from './src/page/games/tien-len.generated.js';
 import uno from './src/page/games/uno.generated.js';
+export {BauCuaRoom} from './bau-cua/room.js';
+import bauCua from './src/page/games/bau-cua.generated.js';
 import xiDach from './src/page/games/xi-dach.generated.js';
 import navalHtml from './src/page/games/mebi-battleship.generated.js';
 import fishingHtml from './src/page/games/mebi-fishing.generated.js';
@@ -87,6 +89,21 @@ const app = {
     if (['/goc-tra-nho','/goc-tra-nho/','/__game/goc-tra-nho'].includes(url.pathname)) {
       if(!['GET','HEAD'].includes(request.method))return new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, HEAD'}});
       return new Response(request.method==='HEAD'?null:teaShop,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+    }
+    if (url.pathname === '/__game/bau-cua/ws') {
+      if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return new Response(null,{status:426});
+      const origin=request.headers.get('Origin');
+      if(origin && origin!==url.origin)return new Response(null,{status:403});
+      if(!env?.BAUCUA || !env.MERIT)return new Response(null,{status:503});
+      const identity=await getMeritIdentity(request,env);
+      if(identity.cookie)return new Response(null,{status:401});
+      const headers=new Headers(request.headers);
+      headers.set('X-Mebi-Merit-Id',identity.id);
+      return env.BAUCUA.get(env.BAUCUA.idFromName('shared')).fetch(new Request(request,{headers}));
+    }
+    if (['/bau-cua','/bau-cua/','/__game/bau-cua'].includes(url.pathname)) {
+      if (!['GET','HEAD'].includes(request.method)) return new Response(null,{status:405});
+      return new Response(request.method==='HEAD'?null:bauCua,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
     }
     if (['/xi-dach', '/xi-dach/', '/__game/xi-dach'].includes(url.pathname)) {
       if (!['GET','HEAD'].includes(request.method)) return new Response('Method Not Allowed', {status:405,headers:{Allow:'GET, HEAD'}});
@@ -273,7 +290,7 @@ export default {
   async fetch(request,env,ctx){
     const response=await app.fetch(request,env,ctx);
     const path=new URL(request.url).pathname.replace(/\/$/,'');
-    const repoPage=path.startsWith('/__game/')||['/goc-tra-nho','/snake','/xi-dach','/ty-phu','/chibi-rush','/party-cats','/co-ca-ngua','/chua-mebi','/mebifarm','/vuot-nguc','/can-nang','/khien-hom','/tower-city','/tower city','/tower city.html','/tower-city.html','/tien-len','/uno','/stickman-fight','/ai-la-trieu-phu','/ai la trieu phu','/ai-la-trieu-phu.html','/trieu-phu'].includes(decodeURIComponent(path).toLowerCase());
+    const repoPage=path.startsWith('/__game/')||['/goc-tra-nho','/snake','/bau-cua','/xi-dach','/ty-phu','/chibi-rush','/party-cats','/co-ca-ngua','/chua-mebi','/mebifarm','/vuot-nguc','/can-nang','/khien-hom','/tower-city','/tower city','/tower city.html','/tower-city.html','/tien-len','/uno','/stickman-fight','/ai-la-trieu-phu','/ai la trieu phu','/ai-la-trieu-phu.html','/trieu-phu'].includes(decodeURIComponent(path).toLowerCase());
     return request.method==='GET'&&(repoPage||path==='/mebi-battleship'||path==='/mebi-fishing')&&response.ok?withSharedChat(response):response;
   }
 };

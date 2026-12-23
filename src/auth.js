@@ -113,7 +113,7 @@ export function requiresGameLogin(url) {
     '/mebi-battleship', '/mebi-battleship/',
     '/mebi-fishing', '/mebi-fishing/',
     '/ty-phu', '/ty-phu/', '/chibi-rush', '/chibi-rush/',
-    '/xi-dach', '/xi-dach/', '/tien-len', '/tien-len/', '/uno', '/uno/', '/stickman-fight', '/stickman-fight/',
+    '/bau-cua', '/bau-cua/', '/xi-dach', '/xi-dach/', '/tien-len', '/tien-len/', '/uno', '/uno/', '/stickman-fight', '/stickman-fight/',
     '/party-cats', '/party-cats/', '/tower-city', '/tower-city/', '/co-ca-ngua', '/co-ca-ngua/',
     '/chua-mebi', '/chua-mebi/', '/mebifarm', '/mebifarm/', '/vuot-nguc', '/vuot-nguc/', '/can-nang', '/can-nang/', '/khien-hom', '/khien-hom/', '/goc-tra-nho', '/goc-tra-nho/',
     '/ai-la-trieu-phu', '/ai-la-trieu-phu/', '/trieu-phu', '/trieu-phu/'

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bầu Cua Tôm Cá · Mebi</title>
+<meta name="theme-color" content="#073e33">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='85' font-size='85'%3E🦀%3C/text%3E%3C/svg%3E">
+<style>/* STYLE */</style>
+</head>
+<body>
+<header><a href="/">‹ Trang chủ</a><a href="/mebi-bank">Công đức <strong id="money">…</strong></a><button id="help">Luật chơi</button></header>
+<main>
+  <section class="scene">
+    <h1>Bầu Cua Tôm Cá</h1>
+    <div class="room"><span id="online">Bàn chung</span><strong id="timer"></strong></div>
+    <div class="stage" id="stage" aria-hidden="true">
+      <div class="plate"></div><div class="dice" id="dice"></div>
+      <div class="bowl"><span>❀</span></div>
+    </div>
+    <div id="msg" role="status">Đang tải ví…</div>
+    <div id="summary"></div>
+  </section>
+  <section class="play">
+    <div class="table"><div class="mat" id="mat"></div></div>
+    <div class="tray">
+      <div id="chips" role="group" aria-label="Mệnh giá"></div>
+      <div class="total">Của bạn<strong id="total">0</strong></div>
+    </div>
+    <div class="bar">
+      <button id="undo">↶ Hoàn tác</button><button id="clear">Gỡ hết</button>
+      <button id="roll" disabled>Chốt cược</button>
+    </div>
+  </section>
+</main>
+<footer>
+<p>Công đức ảo chỉ dùng trong game, không quy đổi thành tiền.</p></footer>
+<dialog id="rules">
+  <h2>Luật Bầu Cua</h2>
+  <p>Chọn mệnh giá 10, 50 hoặc 100 Công đức, rồi chạm một hoặc nhiều ô. Chạm thêm để cộng cược. Tổng mỗi ván từ 10 đến 10.000.</p>
+  <p>Bấm Chốt cược để chốt cược. Mỗi ô trúng được hoàn vốn một lần và thưởng thêm một lần tiền cược cho mỗi xúc xắc trùng hình. Ô không trúng mất cược.</p>
+  <p>Ví dụ, đặt 50 vào Cua và ra hai Cua thì nhận 150, lãi 100 Công đức trên ô này.</p>
+  <form method="dialog"><button>Đã hiểu</button></form>
+</dialog>
+<script src="/merit.js"></script>
+<script>/* SCRIPT */</script>
+</body>
+</html>
