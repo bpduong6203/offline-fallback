@@ -7,66 +7,98 @@
 <title>Mebi Volley · Bóng chuyền 3D</title>
 <style>/* GAME_CSS */</style>
 </head>
-<body>
+<body data-screen="menu">
 <header class="top">
   <a href="/" class="back">← Thư viện</a>
-  <div class="wordmark"><span class="logo" aria-hidden="true">✹</span> MEBI VOLLEY</div>
+  <button id="practice" type="button">Tập với máy</button>
   <button id="leave" class="quiet" hidden>Rời sân</button>
 </header>
 <main class="layout">
   <section class="arena" aria-label="Sân bóng chuyền">
+    <canvas id="scenery" aria-hidden="true"></canvas>
     <canvas id="court" aria-label="Sân bóng chuyền 3D"></canvas>
     <div class="scoreboard">
       <span class="coral">SAN HÔ</span><b id="score0">00</b>
       <span class="score-divider">:</span><b id="score1">00</b><span class="mint">BẠC HÀ</span>
     </div>
     <div class="callout" id="callout" hidden></div>
-    <div class="arena-foot"><span>SÂN HOÀNG HÔN</span><span id="rally" hidden></span><span id="mode">SÂN TRỐNG</span></div>
+    <div id="power" hidden>
+      <div class="power-label">Lực phát <strong id="percent"></strong></div>
+      <div class="gauge"><i id="needle"></i></div>
+    </div>
+    <div id="feedback" hidden></div>
+    <div class="arena-foot"><span id="map-name"></span><span id="rally" hidden></span><span id="ping" hidden></span><span id="mode">SÂN TRỐNG</span></div>
   </section>
-  <aside class="panel">
-    <section id="menu">
-      <span class="accent-line"></span>
-      <h1>Mebi<br> Volley<span>.</span></h1>
-      <p>Bóng chuyền 3D cùng bạn bè.<br>Vào sân theo đội từ 1v1 đến 6v6.</p>
+  <section id="menu" aria-label="Chọn phòng">
+    <h1>Mebi <em>Volley</em></h1>
+    <div id="rooms"></div>
+  </section>
+  <div id="profile">
+    <div id="identity">
       <label for="name">Tên trên sân</label>
       <input id="name" maxlength="20" placeholder="Nhập tên của bạn" autocomplete="nickname">
-      <button id="create" class="primary">Tạo phòng <span>↗</span></button>
-      <form id="join-form">
-        <input id="code" maxlength="6" placeholder="MÃ PHÒNG" aria-label="Mã phòng" autocomplete="off" spellcheck="false" required>
-        <button type="submit">Vào phòng</button>
-      </form>
-      <button id="practice" class="secondary">Tập với máy <span>→</span></button>
-    </section>
-    <section id="lobby" hidden>
-      <span class="accent-line"></span>
-      <h2>Phòng chờ</h2>
-      <div class="room-code"><strong id="room-code"></strong><button id="copy" type="button">Sao chép link</button></div>
-      <p>Gửi link hoặc mã phòng cho bạn bè.</p>
-      <div class="team coral"><button data-team="0" type="button">Vào đội San hô</button><ul id="team0"></ul></div>
-      <div class="team mint"><button data-team="1" type="button">Vào đội Bạc hà</button><ul id="team1"></ul></div>
+    </div>
+    <button id="customize" type="button" aria-haspopup="dialog">
+      <canvas id="portrait" width="120" height="120"></canvas>Đổi đồ <span>→</span>
+    </button>
+  </div>
+  <section id="lobby" hidden>
+    <h2 id="room-title"></h2>
+    <div class="team coral"><button data-team="0" type="button"></button><ul id="team0"></ul></div>
+    <div class="team mint"><button data-team="1" type="button"></button><ul id="team1"></ul></div>
+    <div class="ready">
       <button class="primary" id="start">Bắt đầu trận <span>→</span></button>
-      <p id="wait-host" hidden>Đang đợi chủ phòng bắt đầu.</p>
-    </section>
-    <section id="match-panel" hidden>
-      <span class="accent-line"></span>
-      <h2 id="match-title">Đang thi đấu</h2>
-      <p id="match-info"></p>
-      <button class="primary" id="again" hidden>Chơi tiếp <span>→</span></button>
-    </section>
-    <p id="notice" class="notice" role="status" hidden></p>
-    <details class="controls" open>
-      <summary>Điều khiển</summary>
+      <p id="wait-host"></p>
+    </div>
+  </section>
+  <section id="match-panel" hidden aria-labelledby="match-title">
+    <div class="result-header">
+      <div>
+        <h2 id="match-title"></h2>
+        <div class="final-score"><span class="coral">San hô</span> <strong id="final-score"></strong> <span class="mint">Bạc hà</span></div>
+      </div>
+      <div id="mvp"></div>
+    </div>
+    <div class="stats-scroll">
+      <table aria-label="Thống kê cuối trận">
+        <thead><tr><th>Người chơi</th><th>Ghi điểm</th><th>Đập ăn điểm</th><th>Chắn thành công</th><th>Chắn ăn điểm</th><th>Cứu bóng</th><th>Lỗi</th><th>Điểm MVP</th></tr></thead>
+        <tbody id="stats"></tbody>
+      </table>
+    </div>
+    <p class="formula">Điểm MVP = Đập ăn điểm + Chắn ăn điểm + Cứu bóng − Lỗi</p>
+    <div class="result-actions">
+      <button id="home">Về sảnh</button>
+      <span id="ready-count" role="status"></span>
+      <button class="primary" id="again">Chơi lại</button>
+    </div>
+  </section>
+  <p id="notice" role="status" hidden></p>
+  <details class="controls" id="camera">
+    <summary>Camera</summary>
+    <label>Độ cao <output></output><input type="range" name="rise" min="5" max="15" step="0.1"></label>
+    <label>Khoảng cách <output></output><input type="range" name="distance" min="6" max="18" step="0.1"></label>
+    <label>Góc chúi cơ bản <output></output><input type="range" name="pitch" min="12" max="36"></label>
+    <label>Góc nhìn dọc <output></output><input type="range" name="fov" min="40" max="75"></label>
+    <p>Camera tự bám theo bạn và bóng. Nhấn C để thử góc khác.</p>
+    <button id="reset-camera" type="button">Đặt lại góc này</button>
+  </details>
+  <details class="controls">
+    <summary>Điều khiển</summary>
       <dl>
         <div><dt><kbd>W A S D</kbd></dt><dd>Di chuyển</dd></div>
-        <div><dt><kbd>Space</kbd> <kbd>Shift</kbd></dt><dd>Nhảy / Chạy</dd></div>
+        <div><dt><kbd>Ctrl</kbd> / <kbd>Shift</kbd></dt><dd>Chạy nhanh</dd></div>
+        <div><dt><kbd>Space</kbd></dt><dd>Giữ để nhảy cao hơn</dd></div>
+        <div><dt><kbd>C</kbd></dt><dd>Đổi góc nhìn</dd></div>
+        <div><dt><kbd>Cuộn chuột</kbd></dt><dd>Thu phóng</dd></div>
         <div><dt><kbd>Chuột</kbd></dt><dd>Ngắm điểm rơi</dd></div>
-        <div><dt><kbd>Trái</kbd> <kbd>Phải</kbd></dt><dd>Đỡ hoặc phát / Chuyền</dd></div>
-        <div><dt><kbd>F</kbd> <kbd>Q</kbd></dt><dd>Đập / Chắn khi nhảy</dd></div>
+        <div><dt><kbd>Chuột trái</kbd></dt><dd>Đỡ · Nhảy để đập</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Chuyền hai</dd></div>
+        <div><dt><kbd>Chuột phải</kbd></dt><dd>Trượt · Nhảy để chắn</dd></div>
       </dl>
       <p class="touch-hint">Chạm sân để ngắm. Giữ phím mũi tên để di chuyển.</p>
       <p>Tối đa 3 chạm mỗi đội. Thắng ở 11 điểm và cách biệt 2 điểm.</p>
     </details>
-  </aside>
+
   <div class="touch" id="touch" hidden>
     <div class="dpad" aria-label="Di chuyển">
       <button data-key="KeyW" aria-label="Tiến">↑</button><button data-key="KeyA" aria-label="Trái">←</button>
@@ -78,6 +110,19 @@
     </div>
   </div>
 </main>
+<dialog id="wardrobe" aria-labelledby="wardrobe-title">
+  <form method="dialog">
+    <div class="closet-heading"><h2 id="wardrobe-title">Tủ đồ</h2><button value="cancel" aria-label="Đóng">×</button></div>
+    <div class="fitting">
+      <div class="mirror">
+        <canvas id="model" width="560" height="640" aria-label="Xem trước nhân vật"></canvas>
+        <button type="button" id="turn">Xem sau lưng</button>
+      </div>
+      <div id="options"></div>
+    </div>
+    <div class="closet-actions"><button value="cancel">Hủy</button><button id="save-look" value="save">Lưu ngoại hình</button></div>
+  </form>
+</dialog>
 <script>/* GAME_JS */</script>
 </body>
 </html>

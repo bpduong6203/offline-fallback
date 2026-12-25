@@ -1,7 +1,11 @@
-import { createMatch, setInput, snapshot, stepMatch, STEP } from '../volley/physics.js';
+import { removePlayer, createMatch, setInput, snapshot, stepMatch, STEP } from '../volley/physics.js';
 
 export const VOLLEY_SOCKET = '/__game/volley/ws';
 export const volleyPages = ['/volley', '/volley/', '/__game/volley'];
+
+function validLook(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 255;
+}
 
 export function volleyRequest(url, origin) {
   if (origin) {
@@ -11,26 +15,41 @@ export function volleyRequest(url, origin) {
       return { status: 403 };
     }
   }
-  const code = (url.searchParams.get('room') || '').toUpperCase();
-  if (!/^[A-Z2-9]{6}$/.test(code)) return { status: 400 };
+  const code = url.searchParams.get('room');
+  if (!['1', '2', '3'].includes(code)) return { status: 400 };
   return {
-    code, create: url.searchParams.get('create') === '1',
+    code, look: Number(url.searchParams.get('look')), watch: url.searchParams.get('watch') === '1',
     name: (url.searchParams.get('name') || '').trim().slice(0, 20) || 'Bạn'
   };
 }
 
 export class VolleyRoomEngine {
   peers = new Map();
+  watchers = new Map();
+  ready = new Set();
   host = null;
   game = null;
   timer = null;
   notice = '';
 
+  status() {
+    return { t: 'status', count: this.peers.size, playing: Boolean(this.game) };
+  }
+
+  publish() {
+    const status = this.status();
+    for (const watcher of this.watchers.values()) watcher.send(status);
+  }
+
   connect(peer, options) {
-    const { create, name } = options;
-    const problem = create && this.peers.size ? 'Mã phòng đã được sử dụng.'
-      : !create && !this.peers.size ? 'Phòng này chưa được tạo hoặc đã đóng.'
-      : this.game ? 'Trận đấu đang diễn ra. Hãy vào lại khi chủ phòng mở sảnh.'
+    const id = crypto.randomUUID();
+    if (options.watch) {
+      this.watchers.set(id, peer);
+      peer.send(this.status());
+      return id;
+    }
+    const { name } = options;
+    const problem = this.game ? 'Phòng đang thi đấu. Hãy chọn phòng khác.'
       : this.peers.size >= 12 ? 'Phòng đã đủ 12 người.' : '';
     if (problem) {
       peer.send({ t: 'error', message: problem });
@@ -38,13 +57,14 @@ export class VolleyRoomEngine {
       return;
     }
 
-    const id = crypto.randomUUID();
     const coral = [...this.peers.values()].filter(player => player.side === 0).length;
-    this.peers.set(id, { id, name, side: coral <= this.peers.size - coral ? 0 : 1, peer });
+    const look = validLook(options.look) ? options.look : 0;
+    this.peers.set(id, { id, name, look, side: coral <= this.peers.size - coral ? 0 : 1, peer });
     this.host ??= id;
     this.notice = '';
     peer.send({ t: 'hello', id });
     this.lobby();
+    this.publish();
     return id;
   }
 
@@ -55,7 +75,7 @@ export class VolleyRoomEngine {
   lobby() {
     this.send({
       t: 'lobby', host: this.host, notice: this.notice,
-      players: [...this.peers.values()].map(({ id, name, side }) => ({ id, name, side }))
+      players: [...this.peers.values()].map(({ id, name, side, look }) => ({ id, name, side, look }))
     });
   }
 
@@ -72,8 +92,24 @@ export class VolleyRoomEngine {
     let message;
     try { message = JSON.parse(raw); } catch { return; }
     if (!message || typeof message !== 'object') return;
-    if (message.t === 'input' && this.game) {
+    if (message.t === 'ping' && Number.isFinite(message.sent)) {
+      player.probe = now;
+      player.peer.send({ t: 'pong', sent: message.sent, probe: now });
+    } else if (message.t === 'echo' && player.probe && message.probe === player.probe) {
+      player.rtt = Math.max(0, Math.min(240, now - player.probe));
+      player.probe = null;
+    } else if (message.t === 'input' && this.game) {
+      const avatar = this.game.players.find(entry => entry.id === id);
+      if (!avatar) return;
+      if (Number.isSafeInteger(message.seq)) {
+        if (message.seq <= (avatar.ack ?? 0)) return;
+        avatar.ack = message.seq;
+      }
+      avatar.latency = Math.min(0.12, (player.rtt ?? 0) / 2000 + 0.025);
       setInput(this.game, id, message);
+    } else if (message.t === 'look' && !this.game && validLook(message.look) && message.look !== player.look) {
+      player.look = message.look;
+      this.lobby();
     } else if (message.t === 'team' && !this.game && (message.side === 0 || message.side === 1)) {
       const teamSize = [...this.peers.values()].filter(entry => entry.side === message.side).length;
       if (teamSize >= 6 && player.side !== message.side) {
@@ -83,18 +119,46 @@ export class VolleyRoomEngine {
       player.side = message.side;
       this.lobby();
     } else if (message.t === 'start' && id === this.host && !this.game) {
-      const roster = [...this.peers.values()].map(({ id, name, side }) => ({ id, name, side }));
-      if (!roster.some(entry => entry.side === 0) || !roster.some(entry => entry.side === 1)) {
-        player.peer.send({ t: 'notice', message: 'Mỗi đội cần ít nhất một người.' });
-        return;
-      }
-      this.game = createMatch(roster);
-      this.send({ t: 'match', state: snapshot(this.game) });
-      this.run();
-    } else if (message.t === 'lobby' && id === this.host && this.game?.phase === 'over') {
-      this.game = null;
-      this.notice = '';
-      this.lobby();
+      this.startMatch();
+    } else if (message.t === 'again' && this.game?.phase === 'over' && !this.ready.has(id)) {
+      this.ready.add(id);
+      this.checkRematch();
+    }
+  }
+
+  startMatch() {
+    const roster = [...this.peers.values()].map(({ id, name, side, look }) => ({ id, name, side, look }));
+    if (new Set(roster.map(player => player.side)).size < 2) {
+      this.peers.get(this.host)?.peer.send({ t: 'notice', message: 'Mỗi đội cần ít nhất một người.' });
+      return;
+    }
+    this.ready.clear();
+    this.game = createMatch(roster);
+    this.publish();
+    this.broadcastMatch();
+    this.run();
+  }
+
+  checkRematch() {
+    if (this.ready.size !== this.peers.size) {
+      this.broadcastMatch();
+      return;
+    }
+    if (new Set([...this.peers.values()].map(player => player.side)).size === 2) {
+      this.startMatch();
+      return;
+    }
+    this.ready.clear();
+    this.game = null;
+    this.notice = 'Đang chờ thêm người vào đội còn trống.';
+    this.lobby();
+    this.publish();
+  }
+
+  broadcastMatch() {
+    const ready = this.game.phase === 'over' ? [...this.ready] : undefined;
+    for (const { id, peer } of this.peers.values()) {
+      peer.send({ t: 'match', host: this.host, ready, state: snapshot(this.game, id) });
     }
   }
 
@@ -109,7 +173,7 @@ export class VolleyRoomEngine {
         stepMatch(this.game);
         accumulator -= STEP;
       }
-      this.send({ t: 'match', state: snapshot(this.game) });
+      this.broadcastMatch();
       if (this.game.phase === 'over') this.stop();
     }, 1000 / 24);
   }
@@ -120,14 +184,29 @@ export class VolleyRoomEngine {
   }
 
   disconnect(id) {
-    if (!this.peers.delete(id)) return;
+    if (this.watchers.delete(id) || !this.peers.delete(id)) return;
     if (this.host === id) this.host = this.peers.keys().next().value ?? null;
+    this.ready.delete(id);
+    if (this.game?.phase === 'over' && this.peers.size) {
+      removePlayer(this.game, id);
+      this.publish();
+      this.checkRematch();
+      return;
+    }
     if (this.game) {
+      const teams = new Set([...this.peers.values()].map(player => player.side));
+      if (teams.size === 2) {
+        removePlayer(this.game, id);
+        this.publish();
+        this.broadcastMatch();
+        return;
+      }
       this.stop();
       this.game = null;
-      this.notice = 'Một người đã rời sân. Bạn có thể bắt đầu trận mới.';
+      this.notice = 'Một đội đã hết người. Hãy đợi thêm người để bắt đầu trận mới.';
     }
     if (this.peers.size) this.lobby();
+    this.publish();
   }
 }
 

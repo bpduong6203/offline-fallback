@@ -26,7 +26,7 @@ export function localVolley() {
         });
         const leave = () => {
           room.disconnect(id);
-          if (!room.peers.size && rooms.get(options.code) === room) rooms.delete(options.code);
+          if (!room.peers.size && !room.watchers.size && rooms.get(options.code) === room) rooms.delete(options.code);
         };
         ws.on('close', leave);
         ws.on('error', leave);
