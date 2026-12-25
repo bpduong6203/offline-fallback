@@ -181,3 +181,11 @@ class_name = "BauCuaRoom"
 [[migrations]]
 tag = "v19"
 new_sqlite_classes = ["BauCuaRoom"]
+
+[[durable_objects.bindings]]
+name = "VOLLEY"
+class_name = "VolleyRoom"
+
+[[migrations]]
+tag = "v20"
+new_sqlite_classes = ["VolleyRoom"]

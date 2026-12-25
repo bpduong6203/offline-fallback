@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#151d29">
+<title>Mebi Volley · Bóng chuyền 3D</title>
+<style>/* GAME_CSS */</style>
+</head>
+<body>
+<header class="top">
+  <a href="/" class="back">← Thư viện</a>
+  <div class="wordmark"><span class="logo" aria-hidden="true">✹</span> MEBI VOLLEY</div>
+  <button id="leave" class="quiet" hidden>Rời sân</button>
+</header>
+<main class="layout">
+  <section class="arena" aria-label="Sân bóng chuyền">
+    <canvas id="court" aria-label="Sân bóng chuyền 3D"></canvas>
+    <div class="scoreboard">
+      <span class="coral">SAN HÔ</span><b id="score0">00</b>
+      <span class="score-divider">:</span><b id="score1">00</b><span class="mint">BẠC HÀ</span>
+    </div>
+    <div class="callout" id="callout" hidden></div>
+    <div class="arena-foot"><span>SÂN HOÀNG HÔN</span><span id="rally" hidden></span><span id="mode">SÂN TRỐNG</span></div>
+  </section>
+  <aside class="panel">
+    <section id="menu">
+      <span class="accent-line"></span>
+      <h1>Mebi<br> Volley<span>.</span></h1>
+      <p>Bóng chuyền 3D cùng bạn bè.<br>Vào sân theo đội từ 1v1 đến 6v6.</p>
+      <label for="name">Tên trên sân</label>
+      <input id="name" maxlength="20" placeholder="Nhập tên của bạn" autocomplete="nickname">
+      <button id="create" class="primary">Tạo phòng <span>↗</span></button>
+      <form id="join-form">
+        <input id="code" maxlength="6" placeholder="MÃ PHÒNG" aria-label="Mã phòng" autocomplete="off" spellcheck="false" required>
+        <button type="submit">Vào phòng</button>
+      </form>
+      <button id="practice" class="secondary">Tập với máy <span>→</span></button>
+    </section>
+    <section id="lobby" hidden>
+      <span class="accent-line"></span>
+      <h2>Phòng chờ</h2>
+      <div class="room-code"><strong id="room-code"></strong><button id="copy" type="button">Sao chép link</button></div>
+      <p>Gửi link hoặc mã phòng cho bạn bè.</p>
+      <div class="team coral"><button data-team="0" type="button">Vào đội San hô</button><ul id="team0"></ul></div>
+      <div class="team mint"><button data-team="1" type="button">Vào đội Bạc hà</button><ul id="team1"></ul></div>
+      <button class="primary" id="start">Bắt đầu trận <span>→</span></button>
+      <p id="wait-host" hidden>Đang đợi chủ phòng bắt đầu.</p>
+    </section>
+    <section id="match-panel" hidden>
+      <span class="accent-line"></span>
+      <h2 id="match-title">Đang thi đấu</h2>
+      <p id="match-info"></p>
+      <button class="primary" id="again" hidden>Chơi tiếp <span>→</span></button>
+    </section>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <details class="controls" open>
+      <summary>Điều khiển</summary>
+      <dl>
+        <div><dt><kbd>W A S D</kbd></dt><dd>Di chuyển</dd></div>
+        <div><dt><kbd>Space</kbd> <kbd>Shift</kbd></dt><dd>Nhảy / Chạy</dd></div>
+        <div><dt><kbd>Chuột</kbd></dt><dd>Ngắm điểm rơi</dd></div>
+        <div><dt><kbd>Trái</kbd> <kbd>Phải</kbd></dt><dd>Đỡ hoặc phát / Chuyền</dd></div>
+        <div><dt><kbd>F</kbd> <kbd>Q</kbd></dt><dd>Đập / Chắn khi nhảy</dd></div>
+      </dl>
+      <p class="touch-hint">Chạm sân để ngắm. Giữ phím mũi tên để di chuyển.</p>
+      <p>Tối đa 3 chạm mỗi đội. Thắng ở 11 điểm và cách biệt 2 điểm.</p>
+    </details>
+  </aside>
+  <div class="touch" id="touch" hidden>
+    <div class="dpad" aria-label="Di chuyển">
+      <button data-key="KeyW" aria-label="Tiến">↑</button><button data-key="KeyA" aria-label="Trái">←</button>
+      <button data-key="KeyS" aria-label="Lùi">↓</button><button data-key="KeyD" aria-label="Phải">→</button>
+    </div>
+    <div class="touch-actions">
+      <button data-key="Space">Nhảy</button><button data-key="KeyJ">Đỡ / Phát</button><button data-key="KeyK">Chuyền</button>
+      <button data-key="KeyF">Đập</button><button data-key="KeyQ">Chắn</button>
+    </div>
+  </div>
+</main>
+<script>/* GAME_JS */</script>
+</body>
+</html>

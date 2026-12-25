@@ -1,3 +1,6 @@
+import { localVolley } from './local-volley.mjs';
+import { buildVolley } from './build-volley.mjs';
+import { volleyPages } from '../src/volley-room.js';
 import {localChat} from './local-chat.mjs';
 import {buildTea} from './build-tea.mjs';
 import {localSnake} from './local-snake.mjs';
@@ -20,11 +23,30 @@ import {getMimeType, isValidAssetKey} from '../src/asset-handler.js';
 
 export function localServer(getHtml,monopolyOptions={}){
   const chat=localChat();
+  const volley = localVolley();
+  const volleyHtml = buildVolley().then(html => ({ html }), error => ({ error }));
   const rooms=new Map(),wss=new WebSocketServer({noServer:true,maxPayload:512});
   const server=createServer(async(req,res)=>{
     chat.decorate(res);if(await chat.http(req,res))return;
     const path=req.url?.split('?')[0];
     if(['/goc-tra-nho','/goc-tra-nho/','/__game/goc-tra-nho'].includes(path)){if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);res.end();return;}const html=await buildTea();res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(req.method==='HEAD'?null:html);return;}
+    if (volleyPages.includes(path)) {
+      if (!['GET', 'HEAD'].includes(req.method)) {
+        res.writeHead(405, { Allow: 'GET, HEAD' });
+        res.end();
+        return;
+      }
+      const { html, error } = await volleyHtml;
+      if (error) {
+        console.error(error);
+        res.writeHead(500);
+        res.end('Volley build failed');
+      } else {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(req.method === 'HEAD' ? null : html);
+      }
+      return;
+    }
     if(await xidach.http(req,res))return;
     if(await snake.http(req,res))return;
     if(['/snake','/snake/'].includes(path)){if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);res.end();return;}const html=await buildSnake();res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(req.method==='HEAD'?null:html);return;}
@@ -71,6 +93,7 @@ export function localServer(getHtml,monopolyOptions={}){
     try{const html=await getHtml();res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html);}catch(e){console.error(e);res.writeHead(500);res.end('Build failed');}
   });
   server.on('upgrade',(req,socket,head)=>{
+    if (volley.upgrade(req, socket, head)) return;
     if(xidach.upgrade(req,socket,head))return;
     if(snake.upgrade(req,socket,head))return;
     if(monopoly.upgrade(req,socket,head))return;
@@ -110,5 +133,5 @@ export function localServer(getHtml,monopolyOptions={}){
   const snake=localSnake();
   const xidach=localXiDach();
   const monopoly=localMonopoly(server,monopolyOptions);
-  return {server,snake,close:async()=>{xidach.close();snake.close();await monopoly.close();for(const room of rooms.values())clearInterval(room.timer);for(const ws of wss.clients)ws.terminate();wss.close();await new Promise(resolve=>server.close(resolve));await xidach.dispose();}};
+  return {server,snake,close:async()=>{volley.close();xidach.close();snake.close();await monopoly.close();for(const room of rooms.values())clearInterval(room.timer);for(const ws of wss.clients)ws.terminate();wss.close();await new Promise(resolve=>server.close(resolve));await xidach.dispose();}};
 }

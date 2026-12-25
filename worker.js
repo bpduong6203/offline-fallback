@@ -1,3 +1,6 @@
+import volley from './src/page/games/volley.generated.js';
+import { volleyPages, volleyRequest, VOLLEY_SOCKET } from './src/volley-room.js';
+export { VolleyRoom } from './src/volley-room.js';
 import {bankApi} from './src/bank-api.js';
 import {handleDaily} from './src/daily-login.js';
 import {dailyClient} from './src/daily-client.js';
@@ -148,6 +151,19 @@ const app = {
       if (!['GET','HEAD'].includes(request.method)) return new Response('Method Not Allowed', {status:405});
       return new Response(request.method==='HEAD'?null:monopoly,{headers:{'Content-Type':'text/html; charset=UTF-8','Cache-Control':'no-store'}});
     }
+    if (volleyPages.includes(url.pathname)) {
+      if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
+      return new Response(request.method === 'HEAD' ? null : volley, {
+        headers: { 'Content-Type': 'text/html; charset=UTF-8', 'Cache-Control': 'no-store' }
+      });
+    }
+    if (url.pathname === VOLLEY_SOCKET) {
+      if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('Cần WebSocket', { status: 426 });
+      const options = volleyRequest(url, request.headers.get('Origin'));
+      if (options.status) return new Response(null, { status: options.status });
+      if (!env.VOLLEY) return new Response('Online chưa được cấu hình', { status: 501 });
+      return env.VOLLEY.get(env.VOLLEY.idFromName(options.code)).fetch(request);
+    }
     if (['/chibi-rush', '/chibi-rush/', '/__game/chibi-rush'].includes(url.pathname)) {
       if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
       return new Response(request.method === 'HEAD' ? null : chibiRush, { headers: { 'Content-Type': 'text/html; charset=UTF-8', 'Cache-Control': 'no-store' } });
@@ -290,7 +306,7 @@ export default {
   async fetch(request,env,ctx){
     const response=await app.fetch(request,env,ctx);
     const path=new URL(request.url).pathname.replace(/\/$/,'');
-    const repoPage=path.startsWith('/__game/')||['/goc-tra-nho','/snake','/bau-cua','/xi-dach','/ty-phu','/chibi-rush','/party-cats','/co-ca-ngua','/chua-mebi','/mebifarm','/vuot-nguc','/can-nang','/khien-hom','/tower-city','/tower city','/tower city.html','/tower-city.html','/tien-len','/uno','/stickman-fight','/ai-la-trieu-phu','/ai la trieu phu','/ai-la-trieu-phu.html','/trieu-phu'].includes(decodeURIComponent(path).toLowerCase());
+    const repoPage=path.startsWith('/__game/')||['/volley','/volley/','/goc-tra-nho','/snake','/bau-cua','/xi-dach','/ty-phu','/chibi-rush','/party-cats','/co-ca-ngua','/chua-mebi','/mebifarm','/vuot-nguc','/can-nang','/khien-hom','/tower-city','/tower city','/tower city.html','/tower-city.html','/tien-len','/uno','/stickman-fight','/ai-la-trieu-phu','/ai la trieu phu','/ai-la-trieu-phu.html','/trieu-phu'].includes(decodeURIComponent(path).toLowerCase());
     return request.method==='GET'&&(repoPage||path==='/mebi-battleship'||path==='/mebi-fishing')&&response.ok?withSharedChat(response):response;
   }
 };
