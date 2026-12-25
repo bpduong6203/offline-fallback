@@ -25,19 +25,10 @@ export const body = (hostname) => `  </style>
       <a class="tab on" href="/?game=flappy"><span class="game-icon">🐞</span><span><b>Flappy Bug</b><small>Vượt chướng ngại vật</small></span></a>
       <a class="tab" href="/?game=caro"><span class="game-icon">⭕</span><span><b>Caro</b><small>Đấu với máy hoặc bạn bè</small></span></a>
       <a class="tab" data-g="2048" href="/?game=2048"><span class="game-icon">🔢</span><span><b>2048</b><small>Ghép ô số</small></span></a>
-      <a class="tab" href="/?game=wolf"><span class="game-icon">🐺</span><span><b>Ma sói</b><small>Trò chơi suy luận nhóm</small></span></a>
-      <a class="tab" href="/?game=played"><span class="game-icon">🎮</span><span><b>YOU GOT PLAYED</b><small>Platformer đánh lừa</small></span></a>
       <a class="tab" href="/?game=motorways"><span class="game-icon">🚗</span><span><b>Mini Motorways</b><small>Nối đường và điều phối xe</small></span></a>
-      <a class="tab tab-link" href="https://bangbang.mebidev.site/html5/" target="_blank" rel="noopener noreferrer"><span class="game-icon">🚀</span><span><b>Bang Bang</b><small>Đấu trường xe tăng online</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
-      <a class="tab tab-link" href="/co-ca-ngua"><span class="game-icon">🐴</span><span><b>Cờ Cá Ngựa 3D</b><small>Chơi với máy hoặc bạn bè</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/goc-tra-nho"><span class="game-icon">❧</span><span><b>Mebi Trà</b><small>Pha trà, chăm vườn · Bán hàng nhận công đức</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/chua-mebi"><span class="game-icon">🪷</span><span><b>Chùa Mebi</b><small>Không gian 3D thư giãn cùng mọi người</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
-      <a class="tab tab-link" href="/mebifarm"><span class="game-icon">🐔</span><span><b>MebiFarm</b><small>Chăm nông trại, thu trứng và đổi công đức</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
-      <a class="tab tab-link" href="/vuot-nguc"><span class="game-icon">🎙️</span><span><b>Vượt Ngục</b><small>Nói để nhảy, vượt chướng ngại vật</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
-      <a class="tab tab-link" href="/can-nang"><span class="game-icon">⚖️</span><span><b>Cân nặng của tôi</b><small>Ghi nhận cân nặng theo ngày</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
-      <a class="tab tab-link" href="/khien-hom"><span class="game-icon">⚰️</span><span><b>Khiêng Hòm</b><small>Hai người phối hợp nhảy và khom tránh chướng ngại</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/tower-city"><span class="game-icon">🏗️</span><span><b>Tower City</b><small>Xây tháp và quy hoạch thành phố</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
-      <a class="tab tab-link" href="/ai-la-trieu-phu"><span class="game-icon">💰</span><span><b>Ai Là Triệu Phú</b><small>Đấu trí 15 câu hỏi · Nhận đến 1.000 công đức</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/volley" data-keywords="bóng chuyền"><span class="game-icon">🏐</span><span><b>Mebi Volley</b><small>Bóng chuyền 3D · Tập với máy hoặc chơi cùng bạn bè</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/chibi-rush"><span class="game-icon">🏃</span><span><b>Chibi Rush</b><small>Đua vượt chướng ngại vật, tối đa 8 người</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>
       <a class="tab tab-link" href="/party-cats"><span class="game-icon">🐱</span><span><b>Party Cats</b><small>Đấu trường thú cưng 3D cùng bạn bè</small></span><span class="launch-icon" aria-hidden="true">↗</span></a>

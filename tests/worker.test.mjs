@@ -177,7 +177,7 @@ test('Worker serves Ai Là Triệu Phú routes and rejects writes',async()=>{
     assert.equal(post.status,405);
   }
   const {renderOffline}=await import('../src/page/render.js');
-  assert.match(await renderOffline(new Request('https://example.test/',{headers:{Accept:'text/html'}})).text(),/class="tab tab-link" href="\/ai-la-trieu-phu"/);
+  assert.doesNotMatch(await renderOffline(new Request('https://example.test/',{headers:{Accept:'text/html'}})).text(),/class="tab tab-link" href="\/ai-la-trieu-phu"/);
 });
 test('Worker serves Tower City routes and rejects writes',async()=>{
   for(const route of ['/tower-city','/tower-city/','/__game/tower-city']){
